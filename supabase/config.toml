@@ -1,0 +1,2 @@
+[functions.map-proxy]
+verify_jwt = true

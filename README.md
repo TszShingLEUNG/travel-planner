@@ -1,1 +1,61 @@
-# travel-planner
+# eTravel
+
+## 重要：資料庫密碼
+
+如果曾經在聊天、GitHub 或其他公開地方貼出資料庫密碼，請立即在 Supabase Dashboard 的 **Database → Settings** 重設密碼，並更新任何使用舊密碼的服務。不要把新密碼貼到聊天、前端、GitHub 或 Edge Function。本網站不需要資料庫密碼。
+
+`map-config.js` 只包含公開的 Supabase Project URL 和 publishable key。資料庫密碼、Supabase `service_role`／`sb_secret_` 金鑰、OpenRouteService 金鑰和 Gmail 應用程式密碼都不可放在前端、GitHub 或聊天內容中。
+
+## 已完成
+
+- 行程、景點、參考連結、開支及收藏儲存在 Supabase；網頁不再讀寫瀏覽器 localStorage 中的行程資料。舊版可能已存入瀏覽器的資料不會被自動刪除或匯入；確認不需要後可自行清除網站資料。登入狀態只保存在頁面記憶體，重新整理後須重新登入。
+- 每個行程的成員可以查看及編輯同一份資料。擁有者可產生 7 天有效的邀請連結；產生新連結會使舊連結失效，但不會移除已加入的成員。任何持有效連結並登入的人均可加入，請只分享給信任的人。
+- 使用資料庫 RLS 和受權限保護的函數控制存取。以版本檢查防止同時編輯時直接覆蓋其他人的修改：若提示衝突，先保留尚未儲存的內容，再按 **Refresh** 載入最新資料並重新輸入。非設定頁面閒置時約每 20 秒檢查其他成員的更新；開啟編輯視窗或正在輸入時不會自動覆蓋畫面。單個行程資料上限為 1 MB。
+- 地圖的地址搜尋及步行／駕車路線透過已部署的 Supabase Edge Function 使用 OpenRouteService 金鑰。公共交通虛線僅供示意，並非真實路線。
+- 此 Supabase 專案已執行三個 `supabase/migrations` SQL 檔案、登記遷移記錄，並部署 `map-proxy`；不必再手動執行原本的配額 SQL。GitHub Pages 本身的網頁更新仍需另行發佈。
+
+### 日後如何在 SQL Editor 執行 SQL
+
+這次的 SQL 已經執行，**不要重複執行現有遷移**。日後如有新的 SQL 檔案並確認需要執行：在 VS Code 開啟該檔，按 `Ctrl+A`、`Ctrl+C`；在 Supabase Dashboard 選對專案，進入 **SQL Editor → New query**，貼上完整內容並按 **Run**，檢查畫面顯示成功還是錯誤。SQL 會直接改動資料庫，執行前應先了解內容和備份資料；使用 CLI 遷移時也要保持遷移記錄一致。
+
+## 設定註冊確認網址（原步驟 5）
+
+1. 登入 [Supabase Dashboard](https://supabase.com/dashboard)，開啟你的專案。
+2. 打開左側 **Authentication → URL Configuration**，或直接開啟 [URL Configuration](https://supabase.com/dashboard/project/awnitbiiqrbdkuusiofk/auth/url-configuration)。
+3. 把 **Site URL** 設為 `https://tszshingleung.github.io/travel-planner/`（保留最後的 `/`），按 **Save**。
+4. 在 **Redirect URLs** 按 **Add URL**，加入同一個 `https://tszshingleung.github.io/travel-planner/`，再儲存。如果也要測試本機預覽，可另外加入 `http://localhost:8000/` 和 `http://127.0.0.1:8765/`；只加入實際使用的網址。註冊確認及忘記密碼均依賴這個設定。
+5. 到 [Authentication → Sign In / Providers](https://supabase.com/dashboard/project/awnitbiiqrbdkuusiofk/auth/providers)，確認 **Email** 登入及 **Confirm Email** 已啟用。不要為了方便而關閉電郵確認。
+
+## 不用自訂網域：以 Gmail 寄註冊確認信
+
+Supabase 預設寄信服務通常只寄給專案團隊成員，而且每小時約 2 封；朋友註冊前，請由帳戶擁有者自行設定 Gmail SMTP。這適合小規模使用；Gmail 和 Supabase 的限制、垃圾郵件過濾或帳戶政策可能影響送達。
+
+1. 使用預備作為寄件者的 Gmail 帳戶，登入 [Google 帳戶安全設定](https://myaccount.google.com/security)，開啟 **兩步驟驗證**。
+2. 到 [Google 應用程式密碼](https://myaccount.google.com/apppasswords)，為 `eTravel Supabase` 建立一組應用程式密碼。如果選項不可用，可能是帳戶受學校／公司管理、啟用了進階保護或其他 Google 限制；請參考 Google 說明或改用其他 SMTP。
+3. 開啟 [Supabase SMTP Settings](https://supabase.com/dashboard/project/awnitbiiqrbdkuusiofk/auth/smtp)，啟用 **Custom SMTP**。
+4. 在寄件者欄位填入同一個完整 Gmail 地址，寄件者名稱填 `eTravel`；SMTP Host 填 `smtp.gmail.com`，Port 填 `587`（STARTTLS），SMTP User 填完整 Gmail 地址。
+5. SMTP Password **直接填入剛建立的 Google 應用程式密碼**，不是一般 Google 登入密碼。不要貼到聊天或程式碼；儲存後不要截圖分享密碼。
+6. 儲存設定。到 [Auth Rate Limits](https://supabase.com/dashboard/project/awnitbiiqrbdkuusiofk/auth/rate-limits) 檢查電郵速率；Supabase 對自訂 SMTP 預設仍設有速率限制。公開註冊有濫發風險，應監察用量並考慮設定 CAPTCHA。
+7. 在已發佈的新網站用自己的電郵建立帳戶，開啟確認郵件中的連結，再登入。若未收到信，檢查垃圾郵件、SMTP 欄位、Google 帳戶限制和 Supabase Auth logs。之後用朋友的電郵重複測試。
+
+朋友若是在註冊前開啟邀請連結，完成電郵確認後請**再次開啟原本的邀請連結**，再登入加入。不要將邀請連結公開張貼。
+
+## 日常使用
+
+1. 到 Settings 註冊／登入，在上方輸入名稱建立行程，或從下拉選單選擇已加入的行程。
+2. 設定日期後新增景點。輸入地址按 **Find on map**，核對搜尋結果再儲存。舊版瀏覽器資料不會自動匯入。
+3. 每個景點所選的交通方式代表前往下一個景點；地圖按開始時間順序連接當日相鄰景點，連線上的數字代表該段路線的順序。未定位的景點不會被跳過而直接連接其他景點。按行程景點可移動地圖；若沒有座標，請編輯景點並按 **Find on map**。
+4. 手機地圖預設約佔螢幕高度 2/3；左下角縮放圖示可縮至 1/5 或展開。旁邊的定位圖示會在取得瀏覽器授權後顯示目前位置；縮小地圖時定位圖示會隱藏。定位只顯示於目前頁面，不會儲存到行程或資料庫。定位需要 HTTPS（本機 localhost 亦可）及瀏覽器位置權限。
+5. 行程下拉選單旁的重新整理、邀請及加號圖示分別用於載入最新資料、產生邀請連結及建立新行程。只有擁有者可產生邀請連結，複製後分享。所有成員可共同編輯行程、開支、收藏和參考連結；**Clear** 會清除該行程所有成員共用的日期、景點和開支。
+
+### 忘記密碼
+
+在 **Settings** 的電郵欄輸入帳戶電郵，按 **Forgot password?**。如果該電郵有帳戶，系統會寄出重設連結；打開郵件連結後，輸入並確認新密碼，再按 **Update password**。連結過期或無效時，請重新申請。寄信依賴以上 SMTP 設定；重新導向網址必須列在 Supabase 的 **Redirect URLs**。請從已發佈網站申請，讓手機開啟郵件時可以回到同一網站；本機預覽的連結只適合在該電腦測試。不要分享重設連結或密碼。
+
+## 開發及維護
+
+本機預覽：在專案資料夾執行 `python -m http.server 8000`，瀏覽 `http://localhost:8000`。地圖服務需已部署的 Function、Supabase 登入和網絡連線。OpenRouteService 金鑰只存放於 Supabase 的 `ORS_API_KEY` secret；如曾公開該金鑰，請先撤銷並重新產生。代理限制每個帳戶每小時 100 次，以及整個網站每日 1,000 次請求；這不保證完全防止濫用。
+
+Node.js 22.20 或以上可執行 `node --test tests\account.test.cjs tests\itinerary-map.test.cjs tests\map-proxy.test.cjs`。`tests\shared-trips.sql` 在交易內建立臨時測試資料並回滾，用於檢查成員權限、邀請和版本衝突。測試不應取代正式部署後的驗證。
+
+地圖使用 OpenStreetMap 公共圖磚服務，須遵守其[使用政策](https://operations.osmfoundation.org/policies/tiles/)，服務沒有可用性保證。
