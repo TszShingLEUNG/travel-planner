@@ -22,7 +22,7 @@
             status('Enter and confirm your new password.');
         } else if (invalidLink) {
             window.switchTab('date-selection');
-            status('This account link is invalid or expired. Request a new password reset link or sign in again.');
+            status('This account link is invalid or expired. For signup, open Create account and resend confirmation. For password recovery, request a new reset link.');
         } else {
             status(signedIn ? 'Signed in for this tab.' : 'Sign in to use cloud trips and the map service.');
         }
@@ -87,9 +87,13 @@
     }
 
     document.addEventListener('DOMContentLoaded', function () {
+        let accountBusy = false;
         const busy = value => {
+            accountBusy = value;
             get('signInBtn').disabled = value;
             get('signUpBtn').disabled = value;
+            get('submitSignupBtn').disabled = value;
+            get('resendSignupBtn').disabled = value;
             get('signOutBtn').disabled = value;
             get('forgotPasswordBtn').disabled = value;
             get('updatePasswordBtn').disabled = value;
@@ -107,7 +111,31 @@
             setTimeout(() => window.dispatchEvent(new Event('travel-auth-change')), 0);
         }
 
-        async function authenticate(signUp) {
+        const signupStatus = message => { get('signupStatus').textContent = message; };
+        const signupModal = new bootstrap.Modal(get('signupModal'));
+        get('signupModal').addEventListener('hide.bs.modal', event => {
+            if (accountBusy) event.preventDefault();
+        });
+        get('signupModal').addEventListener('hidden.bs.modal', () => {
+            get('signupPassword').value = '';
+            get('signupConfirmPassword').value = '';
+            signupStatus('');
+        });
+        get('signUpBtn').addEventListener('click', () => {
+            get('signupEmail').value = get('accountEmail').value.trim();
+            signupStatus('');
+            signupModal.show();
+        });
+
+        function signupRedirect() {
+            const url = new URL(window.TRAVEL_CONFIG.signupRedirectUrl);
+            if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+                throw new Error('The signup confirmation URL must be a public HTTPS URL without credentials or extra parameters.');
+            }
+            return url.href;
+        }
+
+        async function signIn() {
             const email = get('accountEmail').value.trim();
             const password = get('accountPassword').value;
             if (!email || !password) {
@@ -115,25 +143,71 @@
                 return;
             }
             busy(true);
-            status(signUp ? 'Creating account...' : 'Signing in...');
+            status('Signing in...');
             try {
-                const credentials = { email, password };
-                const { data, error } = signUp
-                    ? await client.auth.signUp(credentials)
-                    : await client.auth.signInWithPassword(credentials);
+                const { error } = await client.auth.signInWithPassword({ email, password });
                 if (error) throw error;
-                if (signUp && !data.session) {
-                    get('accountPassword').value = '';
-                    status('Check your email to confirm your account, then return here and sign in.');
-                }
             } catch (error) {
                 status(error.message);
             } finally {
                 busy(false);
             }
         }
-        get('signInBtn').addEventListener('click', () => authenticate(false));
-        get('signUpBtn').addEventListener('click', () => authenticate(true));
+        get('signInBtn').addEventListener('click', signIn);
+        get('signupForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const email = get('signupEmail').value.trim();
+            const password = get('signupPassword').value;
+            if (!email || !get('signupEmail').checkValidity() || !password) {
+                signupStatus('Enter a valid email address and password.');
+                return;
+            }
+            if (password !== get('signupConfirmPassword').value) {
+                signupStatus('Enter the same password in both fields.');
+                return;
+            }
+            busy(true);
+            signupStatus('Creating account...');
+            try {
+                const { data, error } = await client.auth.signUp({
+                    email, password, options: { emailRedirectTo: signupRedirect() }
+                });
+                if (error) throw error;
+                get('accountEmail').value = email;
+                get('signupPassword').value = '';
+                get('signupConfirmPassword').value = '';
+                if (data.session) {
+                    signupStatus('Account created and signed in.');
+                } else {
+                    signupStatus('If registration can be completed, check your email for a confirmation link. If the link expires, use Resend confirmation.');
+                }
+            } catch (error) {
+                signupStatus(`Could not create account: ${error.message}`);
+            } finally {
+                busy(false);
+            }
+        });
+        get('resendSignupBtn').addEventListener('click', async () => {
+            const email = get('signupEmail').value.trim();
+            if (!email || !get('signupEmail').checkValidity()) {
+                signupStatus('Enter the email address used to create your account.');
+                return;
+            }
+            busy(true);
+            signupStatus('Requesting a confirmation email...');
+            try {
+                const { error } = await client.auth.resend({
+                    type: 'signup', email, options: { emailRedirectTo: signupRedirect() }
+                });
+                if (error) throw error;
+                get('accountEmail').value = email;
+                signupStatus('If this account needs confirmation, a new link has been sent. Check your inbox and spam folder.');
+            } catch (error) {
+                signupStatus(`Could not resend confirmation: ${error.message}`);
+            } finally {
+                busy(false);
+            }
+        });
         get('forgotPasswordBtn').addEventListener('click', async () => {
             const email = get('accountEmail').value.trim();
             if (!email || !get('accountEmail').checkValidity()) {

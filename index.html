@@ -231,7 +231,8 @@
                         <div class="row g-2">
                             <div class="col-md-5"><label class="visually-hidden" for="accountEmail">Email</label><input id="accountEmail" type="email" autocomplete="email" class="form-control" placeholder="Email"></div>
                             <div class="col-md-5"><label class="visually-hidden" for="accountPassword">Password</label><input id="accountPassword" type="password" autocomplete="current-password" class="form-control" placeholder="Password"></div>
-                            <div class="col-12 d-flex gap-2 flex-wrap align-items-center"><button type="button" class="btn gold-gradient" id="signInBtn">Sign in</button><button type="button" class="btn btn-outline-secondary" id="signUpBtn">Create account</button><button type="button" class="btn btn-link" id="forgotPasswordBtn">Forgot password?</button></div>
+                            <div class="col-12 d-flex gap-2 flex-wrap align-items-center"><button type="button" class="btn gold-gradient" id="signInBtn">Sign in</button><button type="button" class="btn btn-outline-secondary" id="signUpBtn">Create account</button></div>
+                            <div class="col-12"><button type="button" class="btn btn-link p-0" id="forgotPasswordBtn">Forgot password?</button></div>
                         </div>
                     </div>
                     <div id="accountSignedIn" class="d-none"><span id="accountEmailLabel" class="small me-2"></span><button type="button" class="btn btn-sm btn-outline-secondary" id="signOutBtn">Sign out</button></div>
@@ -392,6 +393,30 @@
             </div>
         </section>
     </main>
+
+    <div id="signupModal" class="modal fade" tabindex="-1" aria-labelledby="signupModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-card">
+                <form id="signupForm">
+                    <div class="modal-header border-0">
+                        <h5 class="modal-title fw-bold text-deepGray" id="signupModalTitle">Create account</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted">Enter your details, then confirm your email before signing in.</p>
+                        <div class="mb-3"><label class="form-label" for="signupEmail">Email</label><input id="signupEmail" type="email" autocomplete="email" class="form-control" required></div>
+                        <div class="mb-3"><label class="form-label" for="signupPassword">Password</label><input id="signupPassword" type="password" autocomplete="new-password" class="form-control" required></div>
+                        <div><label class="form-label" for="signupConfirmPassword">Confirm password</label><input id="signupConfirmPassword" type="password" autocomplete="new-password" class="form-control" required></div>
+                        <p id="signupStatus" class="small mt-3 mb-0" role="status" aria-live="polite"></p>
+                    </div>
+                    <div class="modal-footer border-0 justify-content-between">
+                        <button id="resendSignupBtn" type="button" class="btn btn-link">Resend confirmation</button>
+                        <div class="d-flex gap-2"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button id="submitSignupBtn" type="submit" class="btn gold-gradient">Create account</button></div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
     <!-- Modal for Adding Expense -->
     <div id="expenseModal" class="modal fade" tabindex="-1" aria-hidden="true">

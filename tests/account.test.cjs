@@ -9,10 +9,18 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'account.js'), 'utf8')
 function setup(hash = '', search = '') {
     const elements = new Map();
     const listeners = {};
-    const calls = { resets: [], updates: [], tabs: [] };
+    const calls = { resets: [], updates: [], tabs: [], signups: [], resends: [], modal: [] };
     let authListener;
     const auth = {
         onAuthStateChange: fn => { authListener = fn; },
+        signUp: async values => {
+            calls.signups.push(values);
+            return { data: { session: null }, error: null };
+        },
+        resend: async values => {
+            calls.resends.push(values);
+            return { error: null };
+        },
         resetPasswordForEmail: async (email, options) => {
             calls.resets.push({ email, options });
             return { error: null };
@@ -42,7 +50,10 @@ function setup(hash = '', search = '') {
         return elements.get(id);
     }
     const win = {
-        TRAVEL_CONFIG: { supabaseUrl: 'https://example.test', supabasePublishableKey: 'public' },
+        TRAVEL_CONFIG: {
+            supabaseUrl: 'https://example.test', supabasePublishableKey: 'public',
+            signupRedirectUrl: 'https://example.test/app/'
+        },
         supabase: { createClient: () => ({ auth }) },
         switchTab: tab => calls.tabs.push(tab),
         dispatchEvent: () => {}
@@ -57,7 +68,8 @@ function setup(hash = '', search = '') {
     };
     vm.runInNewContext(source, {
         window: win, document, location, URL, URLSearchParams, Response,
-        fetch, Event, setTimeout
+        fetch, Event, setTimeout,
+        bootstrap: { Modal: class { show() { calls.modal.push('show'); } } }
     });
     return {
         element, calls, auth,
@@ -65,6 +77,63 @@ function setup(hash = '', search = '') {
         ready: () => listeners.DOMContentLoaded()
     };
 }
+
+test('opens signup modal and sends a public confirmation redirect', async () => {
+    const app = setup('#invite=private', '?ignored=1');
+    app.ready();
+    app.element('accountEmail').value = 'person@example.test';
+    app.element('signUpBtn').listeners.click();
+    assert.deepEqual(app.calls.modal, ['show']);
+    assert.equal(app.element('signupEmail').value, 'person@example.test');
+    app.element('signupPassword').value = 'new-password';
+    app.element('signupConfirmPassword').value = 'wrong';
+    await app.element('signupForm').listeners.submit({ preventDefault() {} });
+    assert.equal(app.calls.signups.length, 0);
+    assert.match(app.element('signupStatus').textContent, /same password/);
+    app.element('signupConfirmPassword').value = 'new-password';
+    await app.element('signupForm').listeners.submit({ preventDefault() {} });
+    assert.equal(app.calls.signups.length, 1);
+    assert.equal(app.calls.signups[0].email, 'person@example.test');
+    assert.equal(app.calls.signups[0].options.emailRedirectTo, 'https://example.test/app/');
+    assert.equal(app.element('signupPassword').value, '');
+    assert.equal(app.element('signupConfirmPassword').value, '');
+    assert.match(app.element('signupStatus').textContent, /confirmation link/);
+});
+
+test('resends confirmation without requiring a password and surfaces provider errors', async () => {
+    const app = setup();
+    app.ready();
+    await app.element('resendSignupBtn').listeners.click();
+    assert.match(app.element('signupStatus').textContent, /Enter the email address/);
+    app.element('signupEmail').value = 'person@example.test';
+    await app.element('resendSignupBtn').listeners.click();
+    assert.equal(app.calls.resends[0].type, 'signup');
+    assert.equal(app.calls.resends[0].options.emailRedirectTo, 'https://example.test/app/');
+    assert.match(app.element('signupStatus').textContent, /If this account needs confirmation/);
+    app.auth.resend = async () => ({ error: { message: 'rate limited' } });
+    await app.element('resendSignupBtn').listeners.click();
+    assert.match(app.element('signupStatus').textContent, /rate limited/);
+});
+
+test('clears registration passwords on close and prevents closing during requests', async () => {
+    const app = setup();
+    app.ready();
+    app.element('signupPassword').value = 'secret';
+    app.element('signupConfirmPassword').value = 'secret';
+    app.element('signupModal').listeners['hidden.bs.modal']();
+    assert.equal(app.element('signupPassword').value, '');
+    assert.equal(app.element('signupConfirmPassword').value, '');
+    let finish;
+    app.auth.resend = () => new Promise(resolve => { finish = resolve; });
+    app.element('signupEmail').value = 'person@example.test';
+    const request = app.element('resendSignupBtn').listeners.click();
+    let prevented = false;
+    app.element('signupModal').listeners['hide.bs.modal']({ preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+    finish({ error: null });
+    await request;
+    assert.equal(app.element('resendSignupBtn').disabled, false);
+});
 
 test('requests a recovery link without exposing whether an account exists', async () => {
     const app = setup('#invite=private', '?ignored=1');

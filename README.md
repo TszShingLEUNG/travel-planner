@@ -23,7 +23,7 @@
 1. 登入 [Supabase Dashboard](https://supabase.com/dashboard)，開啟你的專案。
 2. 打開左側 **Authentication → URL Configuration**，或直接開啟 [URL Configuration](https://supabase.com/dashboard/project/awnitbiiqrbdkuusiofk/auth/url-configuration)。
 3. 把 **Site URL** 設為 `https://tszshingleung.github.io/travel-planner/`（保留最後的 `/`），按 **Save**。
-4. 在 **Redirect URLs** 按 **Add URL**，加入同一個 `https://tszshingleung.github.io/travel-planner/`，再儲存。如果也要測試本機預覽，可另外加入 `http://localhost:8000/` 和 `http://127.0.0.1:8765/`；只加入實際使用的網址。註冊確認及忘記密碼均依賴這個設定。
+4. 在 **Redirect URLs** 按 **Add URL**，加入同一個 `https://tszshingleung.github.io/travel-planner/`，再儲存。網站明確使用此網址作註冊確認的回跳網址，手機不會回到 `localhost`。如需在本機測試忘記密碼，可另外加入 `http://localhost:8000/` 和 `http://127.0.0.1:8765/`；只加入實際使用的網址。Supabase 若不允許指定的回跳網址，會使用 Site URL，因此兩項都要檢查。
 5. 到 [Authentication → Sign In / Providers](https://supabase.com/dashboard/project/awnitbiiqrbdkuusiofk/auth/providers)，確認 **Email** 登入及 **Confirm Email** 已啟用。不要為了方便而關閉電郵確認。
 
 ## 不用自訂網域：以 Gmail 寄註冊確認信
@@ -38,11 +38,17 @@ Supabase 預設寄信服務通常只寄給專案團隊成員，而且每小時�
 6. 儲存設定。到 [Auth Rate Limits](https://supabase.com/dashboard/project/awnitbiiqrbdkuusiofk/auth/rate-limits) 檢查電郵速率；Supabase 對自訂 SMTP 預設仍設有速率限制。公開註冊有濫發風險，應監察用量並考慮設定 CAPTCHA。
 7. 在已發佈的新網站用自己的電郵建立帳戶，開啟確認郵件中的連結，再登入。若未收到信，檢查垃圾郵件、SMTP 欄位、Google 帳戶限制和 Supabase Auth logs。之後用朋友的電郵重複測試。
 
+### 註冊連結指向 localhost 或已過期
+
+`localhost` 是開啟連結的那部裝置本身，不是你的公開網站；手機上的 `localhost:3000` 因此不會連到電腦。請先依上面的步驟設定 **Site URL** 和 **Redirect URLs**，並確保 GitHub Pages 已發佈含最新註冊功能的版本。如果 Authentication → Email Templates 的確認郵件有自訂網址，請檢查沒有寫死 `localhost`，並使用 Supabase 預設的 `{{ .ConfirmationURL }}` 連結。
+
+舊郵件不會自動更新；已失效或已使用的連結不能重複使用。開啟公開網站的 **Settings → Create account**，輸入原本註冊的電郵，按 **Resend confirmation**，然後開啟最新郵件中的連結。無須輸入密碼即可重寄；若帳戶已確認，直接登入即可。重寄可能受電郵頻率限制，若仍出現過期錯誤，請檢查連結是否已被使用、郵件安全掃描器是否提前開啟連結，以及 Supabase Auth logs；不要把完整確認連結分享給任何人。
+
 朋友若是在註冊前開啟邀請連結，完成電郵確認後請**再次開啟原本的邀請連結**，再登入加入。不要將邀請連結公開張貼。
 
 ## 日常使用
 
-1. 到 Settings 註冊／登入，在上方輸入名稱建立行程，或從下拉選單選擇已加入的行程。
+1. 到 Settings 按 **Create account**，在視窗輸入電郵及兩次密碼。按電郵中的連結確認後，回到 Settings 登入；如連結失效可在該視窗重寄。登入後在上方輸入名稱建立行程，或從下拉選單選擇已加入的行程。
 2. 設定日期後新增景點。輸入地址按 **Find on map**，核對搜尋結果再儲存。舊版瀏覽器資料不會自動匯入。
 3. 每個景點所選的交通方式代表前往下一個景點；地圖按開始時間順序連接當日相鄰景點，連線上的數字代表該段路線的順序。未定位的景點不會被跳過而直接連接其他景點。按行程景點可移動地圖；若沒有座標，請編輯景點並按 **Find on map**。
 4. 手機地圖預設約佔螢幕高度 2/3；左下角縮放圖示可縮至 1/5 或展開。旁邊的定位圖示會在取得瀏覽器授權後顯示目前位置；縮小地圖時定位圖示會隱藏。定位只顯示於目前頁面，不會儲存到行程或資料庫。定位需要 HTTPS（本機 localhost 亦可）及瀏覽器位置權限。
