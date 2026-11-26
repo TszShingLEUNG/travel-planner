@@ -6,6 +6,13 @@
     let recoveryActive = false;
     let uiReady = false;
     let pendingAuthChange = false;
+    let sessionExpired = false;
+    let expirationTimer = null;
+    let expiring = false;
+    let tabStorage;
+    let authStorageKey;
+    let expiryKey;
+    const sessionLifetime = 4 * 60 * 60 * 1000;
     const urlError = new URLSearchParams(location.hash.slice(1)).has('error') ||
         new URLSearchParams(location.search).has('error');
     let invalidLink = urlError;
@@ -16,6 +23,7 @@
         get('accountSignedOut').classList.toggle('d-none', signedIn);
         get('accountSignedIn').classList.toggle('d-none', !signedIn || recoveryActive);
         get('accountRecovery').classList.toggle('d-none', !signedIn || !recoveryActive);
+        get('overviewLoginBtn').classList.toggle('d-none', signedIn || get('overview').classList.contains('d-none'));
         get('accountEmailLabel').textContent = session ? session.user.email : '';
         if (recoveryActive) {
             window.switchTab('date-selection');
@@ -23,25 +31,123 @@
         } else if (invalidLink) {
             window.switchTab('date-selection');
             status('This account link is invalid or expired. For signup, open Create account and resend confirmation. For password recovery, request a new reset link.');
+        } else if (sessionExpired) {
+            status('Your four-hour session expired. Sign in again.');
         } else {
-            status(signedIn ? 'Signed in for this tab.' : 'Sign in to use cloud trips and the map service.');
+            status(signedIn ? 'Signed in for up to four hours in this tab.' : 'Sign in to use cloud trips and the map service.');
         }
     }
 
     if (window.supabase && window.TRAVEL_CONFIG) {
+        try {
+            tabStorage = window.sessionStorage;
+            tabStorage.setItem('etravel-storage-test', '1');
+            tabStorage.removeItem('etravel-storage-test');
+            authStorageKey = `sb-${new URL(window.TRAVEL_CONFIG.supabaseUrl).hostname.split('.')[0]}-auth-token`;
+            expiryKey = `${authStorageKey}-etravel-expiry`;
+        } catch (error) {
+            console.error('Session storage is unavailable:', error);
+            tabStorage = null;
+        }
+    }
+
+    function expiresAt() {
+        const value = tabStorage.getItem(expiryKey);
+        if (value === null) return null;
+        const time = Number(value);
+        return Number.isSafeInteger(time) && time > 0 ? time : 0;
+    }
+
+    function resetExpiredStorage() {
+        const expiry = expiresAt();
+        if (expiry !== null && expiry <= Date.now()) {
+            tabStorage.removeItem(authStorageKey);
+            tabStorage.removeItem(expiryKey);
+        }
+        sessionExpired = false;
+    }
+
+    function checkExpiration() {
+        const expiry = expiresAt();
+        if (!signedIn || expiry === null || expiry > Date.now() || expiring) return;
+        expiring = true;
+        sessionExpired = true;
+        signedIn = false;
+        userId = null;
+        session = null;
+        recoveryActive = false;
+        if (uiReady) {
+            paintAccount();
+            window.dispatchEvent(new Event('travel-auth-change'));
+        } else {
+            pendingAuthChange = true;
+        }
+        client.auth.signOut({ scope: 'local' }).then(({ error }) => {
+            if (error) throw error;
+        }).catch(error => {
+            console.error('Could not revoke expired session:', error);
+            if (uiReady) status('Your session expired, but server sign-out failed. Sign in again and sign out to retry.');
+        }).finally(() => {
+            tabStorage.removeItem(authStorageKey);
+            tabStorage.removeItem(expiryKey);
+            expiring = false;
+        });
+    }
+
+    function scheduleExpiration() {
+        clearTimeout(expirationTimer);
+        const expiry = expiresAt();
+        if (expiry !== null) expirationTimer = setTimeout(checkExpiration, Math.max(0, expiry - Date.now()));
+    }
+
+    if (tabStorage) {
+        const callback = new URLSearchParams(location.hash.slice(1));
+        if (callback.has('access_token') && ['signup', 'recovery'].includes(callback.get('type'))) resetExpiredStorage();
+        const storage = {
+            getItem(key) {
+                if (key === authStorageKey) {
+                    const expiry = expiresAt();
+                    if (expiry === null || (expiry <= Date.now() && !expiring)) {
+                        if (expiry !== null) sessionExpired = true;
+                        tabStorage.removeItem(key);
+                        return null;
+                    }
+                }
+                return tabStorage.getItem(key);
+            },
+            setItem(key, value) {
+                if (key === authStorageKey) {
+                    const expiry = expiresAt();
+                    if (expiry !== null && expiry <= Date.now()) throw new Error('Your four-hour session expired. Sign in again.');
+                    if (expiry === null) tabStorage.setItem(expiryKey, String(Date.now() + sessionLifetime));
+                }
+                tabStorage.setItem(key, value);
+            },
+            removeItem(key) {
+                tabStorage.removeItem(key);
+                if (key === authStorageKey && !expiring) tabStorage.removeItem(expiryKey);
+            }
+        };
         client = window.supabase.createClient(
             window.TRAVEL_CONFIG.supabaseUrl,
             window.TRAVEL_CONFIG.supabasePublishableKey,
             {
-                auth: { persistSession: false, autoRefreshToken: true },
+                auth: { persistSession: true, autoRefreshToken: true, storage, storageKey: authStorageKey },
                 global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) }
             }
         );
         client.auth.onAuthStateChange((event, nextSession) => {
             const previousUserId = userId;
+            if (nextSession && expiresAt() === null) tabStorage.setItem(expiryKey, String(Date.now() + sessionLifetime));
             session = nextSession;
             signedIn = Boolean(session);
             userId = session ? session.user.id : null;
+            if (signedIn && expiresAt() <= Date.now()) {
+                checkExpiration();
+                return;
+            }
+            if (signedIn) scheduleExpiration();
+            else clearTimeout(expirationTimer);
             if (event === 'PASSWORD_RECOVERY' && signedIn) {
                 recoveryActive = true;
                 invalidLink = false;
@@ -69,6 +175,7 @@
 
     async function invokeMap(body) {
         if (!client) throw new Error('The account service could not load. Check your connection.');
+        checkExpiration();
         if (!signedIn) throw new Error('Sign in under Settings to use address search and routes.');
         const { data, error } = await client.functions.invoke('map-proxy', { body });
         if (error) {
@@ -100,11 +207,12 @@
             get('cancelRecoveryBtn').disabled = value;
         };
         if (!client) {
-            status('Account service could not load. Check your connection and reload.');
+            status('Account service or browser session storage could not load. Check your connection and browser settings, then reload.');
             busy(true);
             return;
         }
         uiReady = true;
+        document.addEventListener('visibilitychange', checkExpiration);
         paintAccount();
         if (pendingAuthChange) {
             pendingAuthChange = false;
@@ -136,6 +244,10 @@
         }
 
         async function signIn() {
+            if (expiring) {
+                status('Signing out the expired session. Please try again in a moment.');
+                return;
+            }
             const email = get('accountEmail').value.trim();
             const password = get('accountPassword').value;
             if (!email || !password) {
@@ -145,6 +257,7 @@
             busy(true);
             status('Signing in...');
             try {
+                resetExpiredStorage();
                 const { error } = await client.auth.signInWithPassword({ email, password });
                 if (error) throw error;
             } catch (error) {
@@ -156,6 +269,10 @@
         get('signInBtn').addEventListener('click', signIn);
         get('signupForm').addEventListener('submit', async event => {
             event.preventDefault();
+            if (expiring) {
+                signupStatus('Signing out the expired session. Please try again in a moment.');
+                return;
+            }
             const email = get('signupEmail').value.trim();
             const password = get('signupPassword').value;
             if (!email || !get('signupEmail').checkValidity() || !password) {
@@ -169,6 +286,7 @@
             busy(true);
             signupStatus('Creating account...');
             try {
+                resetExpiredStorage();
                 const { data, error } = await client.auth.signUp({
                     email, password, options: { emailRedirectTo: signupRedirect() }
                 });
@@ -275,5 +393,13 @@
         get('cancelRecoveryBtn').addEventListener('click', signOut);
     });
 
-    window.TravelAccount = { invokeMap, isSignedIn: () => signedIn, getClient: () => client, getUserId: () => userId };
+    window.TravelAccount = {
+        invokeMap,
+        isSignedIn: () => {
+            if (tabStorage) checkExpiration();
+            return signedIn;
+        },
+        getClient: () => client,
+        getUserId: () => userId
+    };
 }());

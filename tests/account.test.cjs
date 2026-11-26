@@ -6,10 +6,14 @@ const path = require('node:path');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'account.js'), 'utf8');
 
-function setup(hash = '', search = '') {
+function setup(hash = '', search = '', persisted = new Map(), initialTime = 1000000) {
     const elements = new Map();
     const listeners = {};
     const calls = { resets: [], updates: [], tabs: [], signups: [], resends: [], modal: [] };
+    const timers = new Map();
+    let timerId = 0;
+    let now = initialTime;
+    let clientOptions;
     let authListener;
     const auth = {
         onAuthStateChange: fn => { authListener = fn; },
@@ -54,7 +58,12 @@ function setup(hash = '', search = '') {
             supabaseUrl: 'https://example.test', supabasePublishableKey: 'public',
             signupRedirectUrl: 'https://example.test/app/'
         },
-        supabase: { createClient: () => ({ auth }) },
+        supabase: { createClient: (_url, _key, options) => { clientOptions = options; return { auth }; } },
+        sessionStorage: {
+            getItem: key => persisted.has(key) ? persisted.get(key) : null,
+            setItem: (key, value) => persisted.set(key, String(value)),
+            removeItem: key => persisted.delete(key)
+        },
         switchTab: tab => calls.tabs.push(tab),
         dispatchEvent: () => {}
     };
@@ -68,15 +77,51 @@ function setup(hash = '', search = '') {
     };
     vm.runInNewContext(source, {
         window: win, document, location, URL, URLSearchParams, Response,
-        fetch, Event, setTimeout,
+        fetch, Event,
+        Date: class extends Date { static now() { return now; } },
+        setTimeout: (fn, delay) => { const id = ++timerId; timers.set(id, { fn, at: now + delay }); return id; },
+        clearTimeout: id => timers.delete(id),
         bootstrap: { Modal: class { show() { calls.modal.push('show'); } } }
     });
     return {
-        element, calls, auth,
+        element, calls, auth, storage: clientOptions.auth.storage, storageKey: clientOptions.auth.storageKey,
+        persisted, account: win.TravelAccount,
+        advance: ms => { now += ms; for (const [id, timer] of timers) { if (timer.at <= now) { timers.delete(id); timer.fn(); } } },
         emit: (event, session) => authListener(event, session),
         ready: () => listeners.DOMContentLoaded()
     };
 }
+
+test('persists in this tab for four hours without extending the deadline on refresh', async () => {
+    const app = setup();
+    app.ready();
+    assert.equal(app.storageKey, 'sb-example-auth-token');
+    app.storage.setItem(app.storageKey, 'first-session');
+    const expiry = app.persisted.get(`${app.storageKey}-etravel-expiry`);
+    app.emit('SIGNED_IN', { user: { id: 'user', email: 'person@example.test' } });
+    app.advance(3 * 60 * 60 * 1000);
+    app.storage.setItem(app.storageKey, 'refreshed-session');
+    assert.equal(app.persisted.get(`${app.storageKey}-etravel-expiry`), expiry);
+    const reloaded = setup('', '', app.persisted, 1000000 + 3 * 60 * 60 * 1000);
+    assert.equal(reloaded.storage.getItem(reloaded.storageKey), 'refreshed-session');
+    assert.equal(reloaded.persisted.get(`${reloaded.storageKey}-etravel-expiry`), expiry);
+    app.advance(60 * 60 * 1000);
+    assert.equal(app.account.isSignedIn(), false);
+    assert.match(app.element('accountStatus').textContent, /four-hour session expired/);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(app.persisted.has(app.storageKey), false);
+});
+
+test('rejects expired stored sessions on reload and does not restore them', () => {
+    const saved = new Map([
+        ['sb-example-auth-token', 'expired'],
+        ['sb-example-auth-token-etravel-expiry', '1000']
+    ]);
+    const app = setup('', '', saved, 2000);
+    assert.equal(app.storage.getItem(app.storageKey), null);
+    assert.equal(saved.has(app.storageKey), false);
+    assert.throws(() => app.storage.setItem(app.storageKey, 'refresh'), /expired/);
+});
 
 test('opens signup modal and sends a public confirmation redirect', async () => {
     const app = setup('#invite=private', '?ignored=1');
