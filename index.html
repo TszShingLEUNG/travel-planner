@@ -85,7 +85,8 @@
         .brand-caption, .eyebrow { font-size: .65rem; letter-spacing: .16em; font-weight: 700; text-transform: uppercase; color: #788e8b; }
         .topbar-note { font-size: .72rem; color: #6d807d; }
         .nav-bottom { background: rgba(255,252,246,.96) !important; border-color: #e6ddd1 !important; padding-bottom: env(safe-area-inset-bottom); }
-        .nav-btn { color: #82918e; padding: 8px 2px 6px; border-radius: 14px; }
+        .nav-btn { color: #82918e; padding: 8px 2px 6px; border-radius: 14px; min-width: 0; }
+        .nav-btn span { max-width: 100%; text-align: center; overflow-wrap: anywhere; line-height: 1.1; }
         .nav-btn.active { color: #936046; }
         .nav-btn.active i { color: #fff; background: #b87b58; border-radius: 12px; padding: 8px 15px; margin-top: -8px; }
         .gold-gradient { background: #a56d4d; color: #fff; }
@@ -178,7 +179,17 @@
             </div>
             <div class="d-flex align-items-center gap-2">
                 <span class="topbar-note">Plan a little adventure <i class="fa-solid fa-sun ms-1"></i></span>
-                <button id="overviewLoginBtn" type="button" class="btn btn-sm btn-outline-secondary" onclick="TravelAccount.openSignIn()">Sign in</button>
+                <label class="visually-hidden" for="languageSelect">Language</label>
+                <select id="languageSelect" class="form-select form-select-sm w-auto" aria-label="Language">
+                    <option value="en">English</option>
+                    <option value="zh-Hant">繁體中文</option>
+                    <option value="zh-Hans">简体中文</option>
+                    <option value="ja">日本語</option>
+                    <option value="es">Español</option>
+                    <option value="fr">Français</option>
+                    <option value="ko">한국어</option>
+                    <option value="de">Deutsch</option>
+                </select>
             </div>
         </div>
     </nav>
@@ -208,6 +219,7 @@
     <!-- Main Content -->
     <main class="container">
         <div class="trip-bar">
+            <p id="languageStatus" class="trip-status" role="status" aria-live="polite"></p>
             <div id="tripSignedOut" class="small"><button type="button" class="btn btn-link btn-sm p-0" onclick="TravelAccount.openSignIn()">Sign in</button> to use cloud trips.</div>
             <div id="tripSignedIn" class="d-none">
                 <div class="trip-bar-actions">
@@ -656,11 +668,12 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3"></script>
     <script src="map-config.js"></script>
-    <script src="account.js"></script>
-    <script src="trip-store.js"></script>
+    <script src="i18n.js?v=20261127-2"></script>
+    <script src="account.js?v=20261127-2"></script>
+    <script src="trip-store.js?v=20261127-2"></script>
     <script src="spot-schedule.js"></script>
     <script src="expense-export.js"></script>
-    <script src="itinerary-map.js"></script>
+    <script src="itinerary-map.js?v=20261127-2"></script>
 
     <!-- Scripts -->
     <script>
@@ -672,6 +685,11 @@
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             })[character]);
         }
+        const t = key => TravelI18n.t(key);
+        const dayLabel = day => ['zh-Hant', 'zh-Hans'].includes(TravelI18n.getLanguage())
+            ? `${t('Day')} ${day} ${t('Days')}`
+            : TravelI18n.getLanguage() === 'ja' || TravelI18n.getLanguage() === 'ko'
+                ? `${day}${t('Day')}` : `${t('Day')} ${day}`;
 
         function safeHttpUrl(value) {
             try {
@@ -692,7 +710,7 @@
                 await TripStore.commit(changes);
                 return true;
             } catch (error) {
-                alert(error.message);
+                alert(t(error.message));
                 return false;
             }
         }
@@ -716,6 +734,22 @@
 
             // 5. Init Reference Links
             renderReferenceLinks();
+
+            window.addEventListener('travel-language-change', function () {
+                if (totalTripDays > 0) {
+                    document.querySelectorAll('#dayPaginationSelect option').forEach((option, index) => { option.textContent = dayLabel(index + 1); });
+                    const header = document.getElementById('itineraryHeaderContent');
+                    header.querySelector('.overview-kicker').textContent = t('Your next adventure');
+                    header.querySelector('.display-6').textContent = `${totalTripDays} ${t('Days')}`;
+                    if (!TripStore.getItem('tripStartLoc') || !TripStore.getItem('tripEndLoc')) header.querySelector('h3').textContent = t('Itinerary');
+                    renderDay(currentDayIndex, true);
+                } else {
+                    document.getElementById('itineraryHeaderContent').innerHTML = `<h2 class="h5 fw-bold mb-1">${escapeHtml(t('Trip itinerary'))}</h2><p class="text-muted small mb-0">${escapeHtml(t('Set trip dates to begin.'))}</p>`;
+                }
+                window.renderExpenses();
+                renderSavedSpots();
+                renderReferenceLinks();
+            });
 
             window.addEventListener('trip-state-changed', function (event) {
                 if (event.detail.tripChanged) {
@@ -783,7 +817,7 @@
                     startTime, endTime, document.getElementById(checkboxId).checked,
                     document.getElementById(dateId).value);
             } catch (error) {
-                alert(error.message);
+                alert(t(error.message));
                 return null;
             }
         }
@@ -804,8 +838,8 @@
                 currentDayIndex = 0;
                 totalTripDays = 0;
                 tripStartDateObj = null;
-                document.getElementById('itineraryHeaderContent').innerHTML = '<h2 class="h5 fw-bold mb-1">Trip itinerary</h2><p class="text-muted small mb-0">Set trip dates to begin.</p>';
-                document.getElementById('actionBtn').onclick = () => alert('Please set dates first.');
+                document.getElementById('itineraryHeaderContent').innerHTML = `<h2 class="h5 fw-bold mb-1">${escapeHtml(t('Trip itinerary'))}</h2><p class="text-muted small mb-0">${escapeHtml(t('Set trip dates to begin.'))}</p>`;
+                document.getElementById('actionBtn').onclick = () => alert(t('Please set dates first.'));
                 document.getElementById('paginationControls').classList.add('d-none');
                 document.getElementById('itineraryList').replaceChildren();
                 itineraryMap.render([]);
@@ -843,17 +877,17 @@
                 const endLoc = document.getElementById('endLocation').value;
 
                 if (!start || !end) {
-                    alert('Please select both start and end dates.');
+                    alert(t('Please select both start and end dates.'));
                     return;
                 }
                 if (end < start) {
-                    alert('End date must be on or after the start date.');
+                    alert(t('End date must be on or after the start date.'));
                     return;
                 }
                 const days = SpotSchedule.dayIndexOf(start, end) + 1;
                 const spots = JSON.parse(TripStore.getItem('tripSpots')) || {};
                 if (!SpotSchedule.spansFit(spots, days)) {
-                    alert('An overnight spot would end outside the new trip dates. Edit it before shortening the trip.');
+                    alert(t('An overnight spot would end outside the new trip dates. Edit it before shortening the trip.'));
                     return;
                 }
                 if (!await saveTripData({ tripStartDate: start, tripEndDate: end, tripStartLoc: startLoc, tripEndLoc: endLoc })) return;
@@ -863,7 +897,7 @@
 
             // Clear Dates
             clearDatesBtn.addEventListener('click', async function() {
-                if(!confirm('Clear this trip’s dates, itinerary spots and expenses for all members?')) return;
+                if(!confirm(t('Clear this trip’s dates, itinerary spots and expenses for all members?'))) return;
                 if (!await saveTripData({
                     tripStartDate: null, tripEndDate: null, tripStartLoc: null, tripEndLoc: null,
                     tripSpots: null, tripExpenses: null
@@ -891,7 +925,7 @@
                 const transport = document.getElementById('modalSpotTransport').value;
 
                 if(!name) {
-                    alert('Please enter a spot name');
+                    alert(t('Please enter a spot name'));
                     return;
                 }
                 const endDayOffset = overnightOffset(dayIndex, startTime, endTime, 'modalSpotOvernight', 'modalSpotEndDate');
@@ -911,7 +945,7 @@
                 if(totalTripDays > 0) {
                     openSpotModal(totalTripDays);
                 } else {
-                    alert('Please set dates first.');
+                    alert(t('Please set dates first.'));
                 }
             };
 
@@ -946,7 +980,7 @@
             totalTripDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
 
             if (totalTripDays <= 0) {
-                alert('End date must be after start date.');
+                alert(t('End date must be after start date.'));
                 return;
             }
 
@@ -956,12 +990,12 @@
             const pageSelect = document.getElementById('dayPaginationSelect');
 
             // Update Header
-            const locString = (startLoc && endLoc) ? `${escapeHtml(startLoc)} <i class="fa-solid fa-arrow-right mx-1 text-muted opacity-50"></i> ${escapeHtml(endLoc)}` : 'Itinerary';
+            const locString = (startLoc && endLoc) ? `${escapeHtml(startLoc)} <i class="fa-solid fa-arrow-right mx-1 text-muted opacity-50"></i> ${escapeHtml(endLoc)}` : escapeHtml(t('Itinerary'));
             
             headerContent.innerHTML = `
                 <div class="d-flex flex-column">
-                    <div class="eyebrow overview-kicker">Your next adventure</div>
-                    <span class="display-6 fw-bold text-warmGold mb-1" style="letter-spacing: -1px;">${totalTripDays} Days</span>
+                    <div class="eyebrow overview-kicker">${escapeHtml(t('Your next adventure'))}</div>
+                    <span class="display-6 fw-bold text-warmGold mb-1" style="letter-spacing: -1px;">${totalTripDays} ${escapeHtml(t('Days'))}</span>
                     <h3 class="h5 fw-bold text-deepGray mb-2">${locString}</h3>
                     <div class="d-flex align-items-center text-muted small bg-light rounded-pill px-3 py-1 align-self-start">
                         <i class="fa-regular fa-calendar me-2 text-warmGold"></i>
@@ -983,7 +1017,7 @@
             for(let i=0; i<totalTripDays; i++) {
                 const opt = document.createElement('option');
                 opt.value = i;
-                opt.text = `Day ${i+1}`;
+                opt.text = dayLabel(i + 1);
                 pageSelect.appendChild(opt);
             }
 
@@ -1002,13 +1036,13 @@
             
         }
 
-        function renderDay(dayIndex) {
+        function renderDay(dayIndex, skipMap = false) {
             const itineraryList = document.getElementById('itineraryList');
             itineraryList.innerHTML = ''; // Clear current view
 
             const currentDate = new Date(tripStartDateObj);
             currentDate.setUTCDate(tripStartDateObj.getUTCDate() + dayIndex);
-            const dateString = currentDate.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+            const dateString = currentDate.toLocaleDateString(TravelI18n.getLanguage(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
             const card = document.createElement('div');
             card.id = `day-card-${dayIndex}`;
@@ -1018,8 +1052,8 @@
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
                             <div class="d-flex align-items-center gap-2">
-                                <h3 class="h5 fw-bold text-deepGray mb-1">Day ${dayIndex + 1}</h3>
-                                <button onclick="openMoveDayModal(${dayIndex})" class="btn btn-sm btn-outline-secondary rounded-circle" style="width: 32px; height: 32px; padding: 0;" title="Swap Content">
+                                <h3 class="h5 fw-bold text-deepGray mb-1">${escapeHtml(dayLabel(dayIndex + 1))}</h3>
+                                <button onclick="openMoveDayModal(${dayIndex})" class="btn btn-sm btn-outline-secondary rounded-circle" style="width: 32px; height: 32px; padding: 0;" title="${escapeHtml(t('Swap Content'))}">
                                     <i class="fa-solid fa-arrow-right-arrow-left"></i>
                                 </button>
                             </div>
@@ -1031,8 +1065,8 @@
                     <!-- Spots will be added here -->
                     <div class="text-center text-muted border border-2 border-dashed border-mistBlue rounded-4 p-3 empty-placeholder">
                         <i class="fa-solid fa-camera fs-4 mb-2 opacity-50"></i>
-                        <p class="mb-1">No spots added yet.</p>
-                        <p class="small">Use the + button to plan this day.</p>
+                        <p class="mb-1">${escapeHtml(t('No spots added yet.'))}</p>
+                        <p class="small">${escapeHtml(t('Use the + button to plan this day.'))}</p>
                     </div>
                 </div>
             `;
@@ -1049,7 +1083,7 @@
                     renderSpot(dayIndex, spot);
                 });
             }
-            itineraryMap.render(orderedSpots);
+            if (!skipMap) itineraryMap.render(orderedSpots);
         }
 
         function openSpotModal(totalDays, spotToEdit = null) {
@@ -1062,14 +1096,14 @@
             for(let i=0; i<totalDays; i++) {
                 const option = document.createElement('option');
                 option.value = i;
-                option.text = `Day ${i+1}`;
+                option.text = dayLabel(i + 1);
                 if(i === currentDayIndex) option.selected = true; 
                 select.appendChild(option);
             }
 
             if (spotToEdit) {
-                title.textContent = 'Edit Scenic Spot';
-                btn.textContent = 'Update';
+                TravelI18n.setText(title, 'Edit Scenic Spot');
+                TravelI18n.setText(btn, 'Update');
                 document.getElementById('modalSpotId').value = spotToEdit.id;
                 document.getElementById('modalSpotName').value = spotToEdit.name;
                 document.getElementById('modalSpotAddress').value = spotToEdit.address;
@@ -1084,8 +1118,8 @@
                 document.getElementById('modalSpotEndDate').value = offset
                     ? SpotSchedule.dateAt(TripStore.getItem('tripStartDate'), Number(spotToEdit.dayIndex) + offset) : '';
             } else {
-                title.textContent = 'Add Scenic Spot';
-                btn.textContent = 'Add';
+                TravelI18n.setText(title, 'Add Scenic Spot');
+                TravelI18n.setText(btn, 'Add');
                 document.getElementById('modalSpotId').value = '';
                 document.getElementById('modalSpotName').value = '';
                 document.getElementById('modalSpotAddress').value = '';
@@ -1174,7 +1208,7 @@
             
             const timeDisplay = (spot.originalStartTime || spot.endTime)
                 ? `${spot.originalStartTime || '?'} - ${spot.endTime || '?'}`
-                : 'Anytime';
+                : t('Anytime');
             const overnight = SpotSchedule.endOffset(spot);
             const dateDisplay = overnight
                 ? `${SpotSchedule.dateAt(TripStore.getItem('tripStartDate'), spot.sourceDayIndex)} to ${SpotSchedule.dateAt(TripStore.getItem('tripStartDate'), spot.sourceDayIndex + overnight)}`
@@ -1196,7 +1230,7 @@
                     <!-- Content Section -->
                     <div class="col-md-9 p-3 d-flex justify-content-between align-items-start spot-content">
                         <div>
-                            <h4 class="h6 fw-bold text-deepGray mb-1"><button type="button" class="spot-focus" title="Show on map">${escapeHtml(spot.name)}</button></h4>
+                            <h4 class="h6 fw-bold text-deepGray mb-1"><button type="button" class="spot-focus" title="${escapeHtml(t('Show on map'))}">${escapeHtml(spot.name)}</button></h4>
                             ${spot.address ? `
                                 <a href="${escapeHtml(addressUrl)}" target="_blank" rel="noopener noreferrer" class="small text-muted text-decoration-none hover-gold d-flex align-items-center gap-1">
                                     <i class="fa-solid fa-location-dot"></i> ${escapeHtml(spot.address)}
@@ -1204,10 +1238,10 @@
                             ` : ''}
                         </div>
                         <div class="d-flex gap-2 spot-actions">
-                            <button class="btn btn-link text-muted p-0" aria-label="Edit spot" title="Edit spot" onclick="editSpot(${Number(spot.sourceDayIndex)}, ${Number(spot.id)})">
+                            <button class="btn btn-link text-muted p-0" aria-label="${escapeHtml(t('Edit spot'))}" title="${escapeHtml(t('Edit spot'))}" onclick="editSpot(${Number(spot.sourceDayIndex)}, ${Number(spot.id)})">
                                 <i class="fa-solid fa-pen"></i>
                             </button>
-                            <button class="btn btn-link text-muted p-0" aria-label="Delete spot" title="Delete spot" onclick="deleteSpot(${Number(spot.sourceDayIndex)}, ${Number(spot.id)})">
+                            <button class="btn btn-link text-muted p-0" aria-label="${escapeHtml(t('Delete spot'))}" title="${escapeHtml(t('Delete spot'))}" onclick="deleteSpot(${Number(spot.sourceDayIndex)}, ${Number(spot.id)})">
                                 <i class="fa-solid fa-trash"></i>
                             </button>
                         </div>
@@ -1222,7 +1256,7 @@
         }
 
         async function deleteSpot(dayIndex, spotId) {
-            if(!confirm('Delete this spot from every day on which it appears?')) return;
+            if(!confirm(t('Delete this spot from every day on which it appears?'))) return;
             
             const savedSpots = JSON.parse(TripStore.getItem('tripSpots')) || {};
             if (savedSpots[dayIndex]) {
@@ -1251,23 +1285,23 @@
 
             exportBtn.addEventListener('click', async () => {
                 if (!TripStore.hasTrip()) {
-                    exportStatus.textContent = 'Sign in and select a trip before exporting expenses.';
+                    TravelI18n.setText(exportStatus, 'Sign in and select a trip before exporting expenses.');
                     return;
                 }
                 exportBtn.disabled = true;
-                exportStatus.textContent = 'Preparing Excel file...';
+                TravelI18n.setText(exportStatus, 'Preparing Excel file...');
                 try {
                     const expenses = JSON.parse(TripStore.getItem('tripExpenses')) || [];
                     if (!Array.isArray(expenses)) throw new Error('Expense data is invalid.');
                     if (!expenses.length) {
-                        exportStatus.textContent = 'There are no expenses to export.';
+                        TravelI18n.setText(exportStatus, 'There are no expenses to export.');
                         return;
                     }
                     await ExpenseExport.download(expenses);
-                    exportStatus.textContent = 'Excel download started.';
+                    TravelI18n.setText(exportStatus, 'Excel download started.');
                 } catch (error) {
                     console.error('Expense export failed:', error);
-                    exportStatus.textContent = `Could not export expenses: ${error.message}`;
+                    TravelI18n.setText(exportStatus, `Could not export expenses: ${error.message}`);
                 } finally {
                     exportBtn.disabled = false;
                 }
@@ -1282,7 +1316,7 @@
                 const note = document.getElementById('expNote').value;
 
                 if (!date || !amount) {
-                    alert('Please fill in Date and Amount.');
+                    alert(t('Please fill in Date and Amount.'));
                     return;
                 }
 
@@ -1299,7 +1333,7 @@
             });
 
             window.deleteExpense = async function(id) {
-                if(!confirm('Delete this record?')) return;
+                if(!confirm(t('Delete this record?'))) return;
                 const expenses = (JSON.parse(TripStore.getItem('tripExpenses')) || []).filter(e => e.id !== id);
                 if (await saveTripData({ tripExpenses: JSON.stringify(expenses) })) renderExpenses();
             };
@@ -1309,7 +1343,7 @@
                 const expenses = JSON.parse(TripStore.getItem('tripExpenses')) || [];
                 listBody.innerHTML = '';
                 if (expenses.length === 0) {
-                    listBody.innerHTML = '<tr><td class="p-3 text-muted" colspan="6">No records yet.</td></tr>';
+                    listBody.innerHTML = `<tr><td class="p-3 text-muted" colspan="6">${escapeHtml(t('No records yet.'))}</td></tr>`;
                     return;
                 }
 
@@ -1320,13 +1354,13 @@
                     const tr = document.createElement('tr');
                     tr.className = 'expense-row';
                     tr.innerHTML = `
-                        <td class="p-3"><span class="expense-label">Date</span>${escapeHtml(exp.date)}</td>
-                        <td class="p-3"><span class="expense-label">Category</span><span class="badge bg-light text-dark border">${escapeHtml(exp.category)}</span></td>
-                        <td class="p-3"><span class="expense-label">Note</span>${escapeHtml(exp.note)}</td>
-                        <td class="p-3"><span class="expense-label">Method</span>${escapeHtml(exp.method)}</td>
-                        <td class="p-3 fw-bold text-warmGold"><span class="expense-label">Amount</span>${escapeHtml(exp.amount)} ${escapeHtml(exp.currency)}</td>
+                        <td class="p-3"><span class="expense-label">${escapeHtml(t('Date'))}</span>${escapeHtml(exp.date)}</td>
+                        <td class="p-3"><span class="expense-label">${escapeHtml(t('Category'))}</span><span class="badge bg-light text-dark border">${escapeHtml(t(exp.category))}</span></td>
+                        <td class="p-3"><span class="expense-label">${escapeHtml(t('Note'))}</span>${escapeHtml(exp.note)}</td>
+                        <td class="p-3"><span class="expense-label">${escapeHtml(t('Method'))}</span>${escapeHtml(t(exp.method))}</td>
+                        <td class="p-3 fw-bold text-warmGold"><span class="expense-label">${escapeHtml(t('Amount'))}</span>${escapeHtml(exp.amount)} ${escapeHtml(exp.currency)}</td>
                         <td class="p-3">
-                            <span class="expense-label">Action</span><button onclick="deleteExpense(${Number(exp.id)})" class="btn btn-sm btn-outline-danger border-0" aria-label="Delete expense" title="Delete expense">
+                            <span class="expense-label">${escapeHtml(t('Action'))}</span><button onclick="deleteExpense(${Number(exp.id)})" class="btn btn-sm btn-outline-danger border-0" aria-label="${escapeHtml(t('Delete expense'))}" title="${escapeHtml(t('Delete expense'))}">
                                 <i class="fa-solid fa-trash"></i>
                             </button>
                         </td>
@@ -1352,7 +1386,7 @@
             
             list.innerHTML = '';
             if(saved.length === 0) {
-                list.innerHTML = '<div class="col-12 text-center text-muted py-5">No saved attractions yet.</div>';
+                list.innerHTML = `<div class="col-12 text-center text-muted py-5">${escapeHtml(t('No saved attractions yet.'))}</div>`;
                 return;
             }
 
@@ -1365,19 +1399,19 @@
                             <div class="d-flex justify-content-between align-items-start mb-2">
                                 <h5 class="card-title fw-bold text-deepGray mb-0">${escapeHtml(spot.name)}</h5>
                                 <div class="dropdown">
-                                    <button class="btn btn-link text-muted p-0" data-bs-toggle="dropdown" aria-label="Attraction actions" title="Attraction actions">
+                                    <button class="btn btn-link text-muted p-0" data-bs-toggle="dropdown" aria-label="${escapeHtml(t('Attraction actions'))}" title="${escapeHtml(t('Attraction actions'))}">
                                         <i class="fa-solid fa-ellipsis-vertical"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow">
-                                        <li><button class="dropdown-item" onclick="editSavedSpot(${Number(spot.id)})"><i class="fa-solid fa-pen me-2"></i>Edit</button></li>
-                                        <li><button class="dropdown-item text-danger" onclick="deleteSavedSpot(${Number(spot.id)})"><i class="fa-solid fa-trash me-2"></i>Delete</button></li>
+                                        <li><button class="dropdown-item" onclick="editSavedSpot(${Number(spot.id)})"><i class="fa-solid fa-pen me-2"></i>${escapeHtml(t('Edit'))}</button></li>
+                                        <li><button class="dropdown-item text-danger" onclick="deleteSavedSpot(${Number(spot.id)})"><i class="fa-solid fa-trash me-2"></i>${escapeHtml(t('Delete'))}</button></li>
                                     </ul>
                                 </div>
                             </div>
-                            <p class="card-text small text-muted mb-2"><i class="fa-solid fa-location-dot me-1"></i> ${escapeHtml(spot.address || 'No address')}</p>
+                            <p class="card-text small text-muted mb-2"><i class="fa-solid fa-location-dot me-1"></i> ${escapeHtml(spot.address || t('No address'))}</p>
                             <p class="card-text small text-muted fst-italic">${escapeHtml(spot.note || '')}</p>
                             <button onclick="openAddToItineraryModal(${Number(spot.id)})" class="btn btn-sm btn-outline-secondary w-100 mt-3">
-                                <i class="fa-solid fa-plus me-1"></i> Add to Itinerary
+                                <i class="fa-solid fa-plus me-1"></i> ${escapeHtml(t('Add to Itinerary'))}
                             </button>
                         </div>
                     </div>
@@ -1397,14 +1431,14 @@
                 const saved = JSON.parse(TripStore.getItem('savedAttractions')) || [];
                 const spot = saved.find(s => s.id === spotId);
                 if(spot) {
-                    title.textContent = 'Edit Attraction';
+                    TravelI18n.setText(title, 'Edit Attraction');
                     idInput.value = spot.id;
                     nameInput.value = spot.name;
                     addrInput.value = spot.address;
                     noteInput.value = spot.note;
                 }
             } else {
-                title.textContent = 'Add Attraction';
+                TravelI18n.setText(title, 'Add Attraction');
                 idInput.value = '';
                 nameInput.value = '';
                 addrInput.value = '';
@@ -1420,7 +1454,7 @@
             const note = document.getElementById('savedSpotNote').value;
 
             if(!name) {
-                alert('Name is required');
+                alert(t('Name is required'));
                 return;
             }
 
@@ -1445,7 +1479,7 @@
         }
 
         window.deleteSavedSpot = async function(id) {
-            if(!confirm('Delete this attraction?')) return;
+            if(!confirm(t('Delete this attraction?'))) return;
             let saved = JSON.parse(TripStore.getItem('savedAttractions')) || [];
             saved = saved.filter(s => s.id !== id);
             if (await saveTripData({ savedAttractions: JSON.stringify(saved) })) renderSavedSpots();
@@ -1453,7 +1487,7 @@
 
         window.openAddToItineraryModal = function(spotId) {
             if(totalTripDays <= 0) {
-                alert('Please set up your trip dates first.');
+                alert(t('Please set up your trip dates first.'));
                 return;
             }
             
@@ -1473,7 +1507,7 @@
             for(let i=0; i<totalTripDays; i++) {
                 const opt = document.createElement('option');
                 opt.value = i;
-                opt.text = `Day ${i+1}`;
+                opt.text = dayLabel(i + 1);
                 select.appendChild(opt);
             }
             
@@ -1494,7 +1528,7 @@
                 const endDayOffset = overnightOffset(dayIndex, startTime, endTime, 'addToOvernight', 'addToEndDate');
                 if (endDayOffset === null) return;
                 if (!await saveSpot(dayIndex, spot.name, spot.address, startTime, endTime, null, { endDayOffset })) return;
-                alert('Added to itinerary!');
+                alert(t('Added to itinerary!'));
                 addToItineraryModalBS.hide();
             }
         }
@@ -1505,11 +1539,11 @@
             const url = document.getElementById('refUrl').value;
 
             if(!title || !url) {
-                alert('Please enter both title and URL');
+                alert(t('Please enter both title and URL'));
                 return;
             }
             if (!safeHttpUrl(url)) {
-                alert('Please enter a valid http:// or https:// URL.');
+                alert(t('Please enter a valid http:// or https:// URL.'));
                 return;
             }
 
@@ -1523,7 +1557,7 @@
         }
 
         window.deleteReferenceLink = async function(id) {
-            if(!confirm('Delete this link?')) return;
+            if(!confirm(t('Delete this link?'))) return;
             let links = JSON.parse(TripStore.getItem('tripRefLinks')) || [];
             links = links.filter(l => l.id !== id);
             if (await saveTripData({ tripRefLinks: JSON.stringify(links) })) renderReferenceLinks();
@@ -1535,7 +1569,7 @@
             
             list.innerHTML = '';
             if(links.length === 0) {
-                list.innerHTML = '<div class="text-muted small text-center py-3">No links saved yet.</div>';
+                list.innerHTML = `<div class="text-muted small text-center py-3">${escapeHtml(t('No links saved yet.'))}</div>`;
                 return;
             }
 
@@ -1564,7 +1598,7 @@
             }
             
             document.getElementById('moveFromDayIndex').value = dayIndex;
-            document.getElementById('moveFromDayLabel').textContent = `Day ${dayIndex + 1}`;
+            document.getElementById('moveFromDayLabel').textContent = dayLabel(dayIndex + 1);
             
             const select = document.getElementById('moveToDaySelect');
             select.innerHTML = '';
@@ -1572,7 +1606,7 @@
                 if(i !== dayIndex) {
                     const opt = document.createElement('option');
                     opt.value = i;
-                    opt.text = `Day ${i+1}`;
+                    opt.text = dayLabel(i + 1);
                     select.appendChild(opt);
                 }
             }
@@ -1584,13 +1618,13 @@
             const fromIndex = parseInt(document.getElementById('moveFromDayIndex').value);
             const toIndex = parseInt(document.getElementById('moveToDaySelect').value);
             if (!Number.isInteger(toIndex)) {
-                alert('Select another day to swap.');
+                alert(t('Select another day to swap.'));
                 return;
             }
             
             const savedSpots = JSON.parse(TripStore.getItem('tripSpots')) || {};
             if (SpotSchedule.hasOvernightOnDay(savedSpots, fromIndex) || SpotSchedule.hasOvernightOnDay(savedSpots, toIndex)) {
-                alert('Days containing an overnight spot cannot be swapped. Edit the spot dates instead.');
+                alert(t('Days containing an overnight spot cannot be swapped. Edit the spot dates instead.'));
                 return;
             }
             
@@ -1609,7 +1643,7 @@
             
             moveDayModalBS.hide();
             renderDay(currentDayIndex); // Re-render current view
-            alert(`Swapped Day ${fromIndex+1} with Day ${toIndex+1}`);
+            alert(`${t('Swap')}: ${dayLabel(fromIndex + 1)} ↔ ${dayLabel(toIndex + 1)}`);
         }
     </script>
 </body>

@@ -9,13 +9,30 @@
     let locationAccuracy;
     const routeCache = new Map();
     const element = id => document.getElementById(id);
+    const t = text => window.TravelI18n ? window.TravelI18n.t(text) : text;
+    let mapMessages = [];
+    function setMapStatus(messages) {
+        mapMessages = Array.isArray(messages) ? messages : [messages];
+        element('mapStatus').textContent = mapMessages.map(message => typeof message === 'string'
+            ? t(message) : t(message.key).replace('{count}', message.count)).join(' ');
+    }
+    function translateZoomControls() {
+        if (!map || !map.zoomControl) return;
+        for (const [button, key] of [[map.zoomControl._zoomInButton, 'Zoom in'], [map.zoomControl._zoomOutButton, 'Zoom out']]) {
+            if (!button) continue;
+            button.title = t(key);
+            button.setAttribute('aria-label', t(key));
+        }
+    }
 
     function updateLocationStatus(message) {
         const lat = element('modalSpotLatitude').value;
         const lon = element('modalSpotLongitude').value;
-        element('spotLocationStatus').textContent = message || (lat && lon
+        const text = message || (lat && lon
             ? `Location selected: ${lat}, ${lon}.`
             : 'Find the address to place this spot on the map.');
+        if (window.TravelI18n) window.TravelI18n.setText(element('spotLocationStatus'), text);
+        else element('spotLocationStatus').textContent = text;
     }
 
     async function locateSpot() {
@@ -25,7 +42,7 @@
             return;
         }
         if (!window.TravelAccount.isSignedIn()) {
-            updateLocationStatus('Sign in under Settings to use address search.');
+            updateLocationStatus('Sign in to use address search.');
             return;
         }
         const version = ++lookupVersion;
@@ -137,7 +154,7 @@
         currentSpots = spots;
         const version = ++renderVersion;
         if (typeof L === 'undefined') {
-            element('mapStatus').textContent = 'Map could not load. Check your connection and reload.';
+            setMapStatus('Map could not load. Check your connection and reload.');
             return;
         }
         if (!map) {
@@ -149,6 +166,7 @@
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             }).addTo(map);
             layer = L.layerGroup().addTo(map);
+            translateZoomControls();
         }
         map.closePopup();
         layer.clearLayers();
@@ -167,12 +185,12 @@
         if (points.length > 1) map.fitBounds(points, { padding: [30, 30], maxZoom: 14 });
         const messages = [];
         const missing = ordered.length - points.length;
-        if (missing) messages.push(`${missing} spot(s) need an address lookup before they can appear on the map.`);
+        if (missing) messages.push({ key: '{count} spot(s) need an address lookup before they can appear on the map.', count: missing });
         if (!ordered.length) messages.push('Add locations to see them on the map.');
         if (ordered.some(spot => spot.transport === 'transit')) {
             messages.push('Dashed public transport lines are illustrative, not actual transit routes.');
         }
-        element('mapStatus').textContent = messages.join(' ') || 'Loading routes...';
+        setMapStatus(messages.length ? messages : ['Loading routes...']);
         for (let i = 0; i < ordered.length - 1; i++) {
             const from = ordered[i];
             const to = ordered[i + 1];
@@ -183,8 +201,8 @@
                 L.polyline(line, { color: '#b98335', dashArray: '8 8' }).addTo(layer);
                 addRouteNumber([line], i + 1);
             } else if (!window.TravelAccount.isSignedIn()) {
-                if (!messages.includes('Sign in under Settings to display walking and driving routes.')) {
-                    messages.push('Sign in under Settings to display walking and driving routes.');
+                if (!messages.includes('Sign in to display walking and driving routes.')) {
+                    messages.push('Sign in to display walking and driving routes.');
                 }
             } else {
                 try {
@@ -200,15 +218,15 @@
             }
         }
         if (version === renderVersion) {
-            element('mapStatus').textContent = messages.join(' ') || 'Routes follow the day’s start-time order.';
+            setMapStatus(messages.length ? messages : ['Routes follow the day’s start-time order.']);
         }
     }
 
     function focusSpot(id) {
         const marker = markers.get(String(id));
         if (!map || !marker) {
-            element('mapStatus').textContent = 'This spot has no map location. Edit it and use Find on map first.';
-            alert('This spot has no map location. Edit it and use Find on map first.');
+            setMapStatus('This spot has no map location. Edit it and use Find on map first.');
+            alert(t('This spot has no map location. Edit it and use Find on map first.'));
             return;
         }
         element('mapWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -219,16 +237,16 @@
 
     function showCurrentLocation() {
         if (!map) {
-            element('mapStatus').textContent = 'Map could not load. Check your connection and reload.';
+            setMapStatus('Map could not load. Check your connection and reload.');
             return;
         }
         if (!navigator.geolocation) {
-            element('mapStatus').textContent = 'Location is not supported by this browser.';
+            setMapStatus('Location is not supported by this browser.');
             return;
         }
         const button = element('mapLocationBtn');
         button.disabled = true;
-        element('mapStatus').textContent = 'Finding your location...';
+        setMapStatus('Finding your location...');
         navigator.geolocation.getCurrentPosition(position => {
             const point = [position.coords.latitude, position.coords.longitude];
             if (locationMarker) map.removeLayer(locationMarker);
@@ -237,13 +255,13 @@
             locationMarker = L.circleMarker(point, { radius: 7, color: '#fff', weight: 2, fillColor: '#3576b8', fillOpacity: 1 }).addTo(map);
             map.setView(point, 15);
             button.disabled = false;
-            element('mapStatus').textContent = 'Your location is shown on the map and is not saved.';
+            setMapStatus('Your location is shown on the map and is not saved.');
         }, error => {
             button.disabled = false;
             const reason = error.code === 1 ? 'Location permission was denied.'
                 : error.code === 2 ? 'Your location is unavailable.'
                 : error.code === 3 ? 'Location request timed out.' : 'Could not determine your location.';
-            element('mapStatus').textContent = `${reason} Check your browser settings and try again.`;
+            setMapStatus([reason, 'Check your browser settings and try again.']);
         }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
     }
 
@@ -264,7 +282,7 @@
         element('mapToggle').addEventListener('click', function () {
             const collapsed = element('mapWrap').classList.toggle('is-collapsed');
             this.setAttribute('aria-pressed', String(collapsed));
-            const label = collapsed ? 'Expand map' : 'Shrink map';
+            const label = t(collapsed ? 'Expand map' : 'Shrink map');
             this.setAttribute('aria-label', label);
             this.title = label;
             this.firstElementChild.className = `fa-solid ${collapsed ? 'fa-expand' : 'fa-compress'}`;
@@ -272,6 +290,14 @@
             if (map) map.invalidateSize();
         });
         element('mapLocationBtn').addEventListener('click', showCurrentLocation);
+        window.addEventListener('travel-language-change', function () {
+            setMapStatus(mapMessages);
+            const button = element('mapToggle');
+            const label = t(button.getAttribute('aria-pressed') === 'true' ? 'Expand map' : 'Shrink map');
+            button.setAttribute('aria-label', label);
+            button.title = label;
+            translateZoomControls();
+        });
         render([]);
     });
 

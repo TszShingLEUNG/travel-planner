@@ -141,14 +141,12 @@ test('opens sign-in dialog and shows account information only after sign-in', as
     const app = setup();
     app.ready();
     assert.equal(app.element('accountCard').classList.contains('d-none'), true);
-    assert.equal(app.element('overviewLoginBtn').classList.contains('d-none'), false);
     app.account.openSignIn();
     assert.deepEqual(app.calls.modal, ['show']);
     app.element('accountEmail').value = 'person@example.test';
     app.element('accountPassword').value = 'password';
     await app.element('loginForm').listeners.submit({ preventDefault() {} });
     assert.equal(app.calls.signins[0].email, 'person@example.test');
-    assert.equal(app.element('overviewLoginBtn').classList.contains('d-none'), true);
     assert.equal(app.element('accountCard').classList.contains('d-none'), false);
     assert.equal(app.element('accountEmailLabel').textContent, 'person@example.test');
     assert.equal(app.element('accountPassword').value, '');
@@ -274,7 +272,7 @@ test('reports invalid links and server failures, and lets the user cancel recove
     app.element('newPassword').value = 'not-saved';
     await app.element('cancelRecoveryBtn').listeners.click();
     assert.equal(app.element('newPassword').value, '');
-    assert.equal(app.element('overviewLoginBtn').classList.contains('d-none'), false);
+    assert.equal(app.element('accountCard').classList.contains('d-none'), true);
 });
 
 test('sign-in failure remains visible in the dialog', async () => {
@@ -286,6 +284,6 @@ test('sign-in failure remains visible in the dialog', async () => {
     app.auth.signInWithPassword = async () => ({ data: { session: null }, error: { message: 'Invalid credentials' } });
     await app.element('loginForm').listeners.submit({ preventDefault() {} });
     assert.match(app.element('loginStatus').textContent, /Invalid credentials/);
-    assert.equal(app.element('overviewLoginBtn').classList.contains('d-none'), false);
+    assert.equal(app.element('accountCard').classList.contains('d-none'), true);
     assert.deepEqual(app.calls.modal, ['show']);
 });

@@ -19,16 +19,19 @@
         new URLSearchParams(location.search).has('error');
     let invalidLink = urlError;
     const get = id => document.getElementById(id);
+    const setText = (element, text) => {
+        if (window.TravelI18n) window.TravelI18n.setText(element, text);
+        else element.textContent = text;
+    };
     const status = message => {
-        get('accountStatus').textContent = message;
-        get('loginStatus').textContent = message;
+        setText(get('accountStatus'), message);
+        setText(get('loginStatus'), message);
     };
 
     function paintAccount() {
         get('accountCard').classList.toggle('d-none', !signedIn);
         get('accountSignedIn').classList.toggle('d-none', !signedIn || recoveryActive);
         get('accountRecovery').classList.toggle('d-none', !signedIn || !recoveryActive);
-        get('overviewLoginBtn').classList.toggle('d-none', signedIn);
         get('accountEmailLabel').textContent = session ? session.user.email : '';
         if (recoveryActive) {
             window.switchTab('date-selection');
@@ -220,14 +223,14 @@
         uiReady = true;
         document.addEventListener('visibilitychange', checkExpiration);
 
-        const signupStatus = message => { get('signupStatus').textContent = message; };
+        const signupStatus = message => { setText(get('signupStatus'), message); };
         const signupModal = new bootstrap.Modal(get('signupModal'));
         loginModal = new bootstrap.Modal(get('loginModal'));
         let pendingSignup = false;
         let resetActive = false;
         function resetMode(active) {
             resetActive = active;
-            get('loginModalTitle').textContent = active ? 'Forgot password' : 'Sign in';
+            setText(get('loginModalTitle'), active ? 'Forgot password' : 'Sign in');
             get('accountPasswordWrap').classList.toggle('d-none', active);
             get('accountPassword').disabled = active;
             get('loginActions').classList.toggle('d-none', active);

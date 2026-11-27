@@ -9,7 +9,10 @@
     let generation = 0;
     let pendingInvite = new URLSearchParams(location.hash.slice(1)).get('invite');
     const element = id => document.getElementById(id);
-    const status = text => { element('tripStatus').textContent = text; };
+    const status = text => {
+        if (window.TravelI18n) window.TravelI18n.setText(element('tripStatus'), text);
+        else element('tripStatus').textContent = text;
+    };
     const client = () => window.TravelAccount.getClient();
     const notify = tripChanged => window.dispatchEvent(new CustomEvent('trip-state-changed', { detail: { tripChanged } }));
 
@@ -89,7 +92,7 @@
         select.replaceChildren();
         if (!trips.length) {
             const option = document.createElement('option');
-            option.textContent = 'No trips yet';
+            option.textContent = window.TravelI18n ? window.TravelI18n.t('No trips yet') : 'No trips yet';
             option.value = '';
             select.appendChild(option);
             element('createTripForm').classList.remove('d-none');
