@@ -112,6 +112,7 @@ URL (https://...)|網址（https://...）|网址（https://...）|URL（https://
 Add spot|新增景點|添加景点|スポットを追加|Añadir lugar|Ajouter un lieu|장소 추가|Ort hinzufügen
 Itinerary day|行程日期|行程日期|旅程の日|Día del itinerario|Jour de l'itinéraire|일정 날짜|Reisetag
 Itinerary map|行程地圖|行程地图|旅程マップ|Mapa del itinerario|Carte de l'itinéraire|일정 지도|Reisekarte
+Attraction location preview|景點位置預覽|景点位置预览|スポットの位置プレビュー|Vista previa del lugar|Aperçu de la position|관광지 위치 미리보기|Ortsvorschau
 Shrink map|縮小地圖|缩小地图|地図を縮小|Reducir mapa|Réduire la carte|지도 축소|Karte verkleinern
 Expand map|放大地圖|放大地图|地図を拡大|Ampliar mapa|Agrandir la carte|지도 확대|Karte vergrößern
 Zoom in|放大|放大|拡大|Acercar|Zoom avant|확대|Vergrößern
@@ -194,6 +195,13 @@ Preparing Excel file...|正在準備 Excel 檔案…|正在准备 Excel 文件�
 There are no expenses to export.|沒有可匯出的開支。|没有可导出的开支。|出力する支出がありません。|No hay gastos para exportar.|Aucune dépense à exporter.|내보낼 경비가 없습니다.|Keine Ausgaben zum Exportieren.
 Excel download started.|Excel 檔案已開始下載。|Excel 文件已开始下载。|Excelのダウンロードを開始しました。|La descarga de Excel ha comenzado.|Le téléchargement Excel a commencé.|Excel 다운로드가 시작되었습니다.|Excel-Download wurde gestartet.
 Find the address to place this spot on the map.|搜尋地址以在地圖上顯示景點。|搜索地址以在地图上显示景点。|住所を検索して地図に表示します。|Busca la dirección para mostrar el lugar en el mapa.|Recherchez l'adresse pour placer le lieu sur la carte.|주소를 검색하여 지도에 장소를 표시하세요.|Suche die Adresse, um den Ort auf der Karte anzuzeigen.
+Find and confirm the address on the map before saving.|請先搜尋地址並確認地圖位置，再儲存。|请先搜索地址并确认地图位置，再保存。|保存する前に住所を検索し、位置を確認してください。|Busca la dirección y comprueba la ubicación antes de guardar.|Recherchez l'adresse et vérifiez la position avant d'enregistrer.|저장하기 전에 주소를 검색하고 위치를 확인하세요.|Suche die Adresse und prüfe den Standort vor dem Speichern.
+Edit this attraction and find its address on the map before adding it to the itinerary.|請先編輯此收藏景點並搜尋地址，再加入行程。|请先编辑此收藏景点并搜索地址，再加入行程。|旅程に追加する前に、このスポットを編集して住所を検索してください。|Edita este lugar y busca su dirección antes de añadirlo al itinerario.|Modifiez ce lieu et recherchez son adresse avant de l'ajouter à l'itinéraire.|일정에 추가하기 전에 관광지를 수정하고 주소를 검색하세요.|Bearbeite diesen Ort und suche seine Adresse, bevor du ihn zum Reiseplan hinzufügst.
+This attraction no longer exists. Refresh the trip and try again.|此景點已不存在，請重新載入行程後再試。|此景点已不存在，请重新加载行程后再试。|このスポットは存在しません。旅行を再読み込みして再試行してください。|Este lugar ya no existe. Actualiza el viaje y vuelve a intentarlo.|Ce lieu n'existe plus. Actualisez le voyage et réessayez.|이 관광지는 더 이상 존재하지 않습니다. 여행을 새로고침하고 다시 시도하세요.|Dieser Ort existiert nicht mehr. Aktualisiere die Reise und versuche es erneut.
+Location selected: {lat}, {lon}.|已選擇位置：{lat}，{lon}。|已选择位置：{lat}，{lon}。|選択した位置：{lat}, {lon}。|Ubicación seleccionada: {lat}, {lon}.|Position sélectionnée : {lat}, {lon}.|선택한 위치: {lat}, {lon}.|Standort ausgewählt: {lat}, {lon}.
+Found: {label}. Check this is the correct location.|已找到：{label}。請確認位置正確。|已找到：{label}。请确认位置正确。|検索結果：{label}。正しい場所か確認してください。|Encontrado: {label}. Comprueba que sea la ubicación correcta.|Résultat : {label}. Vérifiez que la position est correcte.|검색 결과: {label}. 올바른 위치인지 확인하세요.|Gefunden: {label}. Prüfe, ob der Standort stimmt.
+No matching address found. Try a more specific address.|找不到相符地址，請嘗試輸入更詳細的地址。|找不到匹配地址，请尝试输入更详细的地址。|一致する住所がありません。より詳しい住所を入力してください。|No se encontró la dirección. Prueba con una más precisa.|Aucune adresse trouvée. Essayez une adresse plus précise.|일치하는 주소가 없습니다. 더 자세한 주소를 입력하세요.|Keine passende Adresse gefunden. Gib eine genauere Adresse ein.
+The address service returned invalid coordinates.|地址服務回傳了無效座標。|地址服务返回了无效坐标。|住所検索サービスが無効な座標を返しました。|El servicio de direcciones devolvió coordenadas no válidas.|Le service d'adresse a renvoyé des coordonnées invalides.|주소 서비스가 잘못된 좌표를 반환했습니다.|Der Adressdienst hat ungültige Koordinaten zurückgegeben.
 Enter an address first.|請先輸入地址。|请先输入地址。|住所を入力してください。|Introduce primero una dirección.|Saisissez d'abord une adresse.|먼저 주소를 입력하세요.|Gib zuerst eine Adresse ein.
 Sign in to use address search.|登入以使用地址搜尋。|登录以使用地址搜索。|住所検索にはログインしてください。|Inicia sesión para buscar direcciones.|Connectez-vous pour rechercher une adresse.|주소를 검색하려면 로그인하세요.|Melde dich für die Adresssuche an.
 Searching for address...|正在搜尋地址…|正在搜索地址…|住所を検索中…|Buscando dirección...|Recherche de l'adresse...|주소 검색 중...|Adresse wird gesucht...
@@ -274,9 +282,13 @@ The end date must be within the trip. Extend the trip first.|結束日期必須�
         const row = dictionary.get(key);
         return row ? row[languages.indexOf(language)] : key;
     }
-    function setText(element, key) {
-        dynamicBindings.set(element, key);
-        element.textContent = t(key);
+    function format(key, values) {
+        return t(key).replace(/\{([a-zA-Z]+)\}/g, (match, name) =>
+            values && Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match);
+    }
+    function setText(element, key, values) {
+        dynamicBindings.set(element, { key, values });
+        element.textContent = format(key, values);
     }
     function bindText(root) {
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -302,8 +314,8 @@ The end date must be within the trip. Extend the trip first.|結束日期必須�
         for (const binding of attributeBindings) {
             if (binding.element.isConnected) binding.element.setAttribute(binding.attr, t(binding.key));
         }
-        for (const [element, key] of dynamicBindings) {
-            if (element.isConnected) element.textContent = t(key);
+        for (const [element, binding] of dynamicBindings) {
+            if (element.isConnected) element.textContent = format(binding.key, binding.values);
         }
         if (storageError) status.textContent = t('Could not save your language preference in this browser.');
         window.dispatchEvent(new CustomEvent('travel-language-change', { detail: { language } }));

@@ -587,6 +587,13 @@
                     <div class="mb-3">
                         <label class="form-label small text-muted">Address</label>
                         <input type="text" id="savedSpotAddress" class="form-control" placeholder="Address...">
+                        <button type="button" id="locateSavedSpotBtn" class="btn btn-sm btn-outline-secondary mt-2">Find on map</button>
+                        <div id="savedSpotLocationStatus" class="small text-muted mt-1" role="status" aria-live="polite"></div>
+                        <div id="savedSpotMapWrap" class="mt-2" hidden>
+                            <div id="savedSpotMap" aria-label="Attraction location preview" style="height: 190px; border-radius: 0.75rem;"></div>
+                        </div>
+                        <input type="hidden" id="savedSpotLatitude">
+                        <input type="hidden" id="savedSpotLongitude">
                     </div>
                     <div class="mb-3">
                         <label class="form-label small text-muted">Note</label>
@@ -636,6 +643,14 @@
                         <p class="small text-muted mb-1">Add <span id="addSpotNameLabel" class="fw-bold text-dark"></span> to:</p>
                         <select id="addToDaySelect" class="form-select"></select>
                     </div>
+                    <div class="mb-3">
+                        <label for="addToTransport" class="form-label small text-muted">Transport to next spot</label>
+                        <select id="addToTransport" class="form-select">
+                            <option value="walking">Walking</option>
+                            <option value="driving">Driving</option>
+                            <option value="transit">Public transport (illustrative line)</option>
+                        </select>
+                    </div>
                     <div class="row g-3">
                         <div class="col-6">
                             <label class="form-label small text-muted">Start Time</label>
@@ -668,12 +683,12 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3"></script>
     <script src="map-config.js"></script>
-    <script src="i18n.js?v=20261127-2"></script>
+    <script src="i18n.js?v=20261127-3"></script>
     <script src="account.js?v=20261127-2"></script>
     <script src="trip-store.js?v=20261127-2"></script>
     <script src="spot-schedule.js"></script>
     <script src="expense-export.js"></script>
-    <script src="itinerary-map.js?v=20261127-2"></script>
+    <script src="itinerary-map.js?v=20261127-3"></script>
 
     <!-- Scripts -->
     <script>
@@ -1426,16 +1441,21 @@
             const nameInput = document.getElementById('savedSpotName');
             const addrInput = document.getElementById('savedSpotAddress');
             const noteInput = document.getElementById('savedSpotNote');
+            let selectedSpot = null;
 
             if(spotId) {
                 const saved = JSON.parse(TripStore.getItem('savedAttractions')) || [];
                 const spot = saved.find(s => s.id === spotId);
                 if(spot) {
+                    selectedSpot = spot;
                     TravelI18n.setText(title, 'Edit Attraction');
                     idInput.value = spot.id;
                     nameInput.value = spot.name;
-                    addrInput.value = spot.address;
-                    noteInput.value = spot.note;
+                    addrInput.value = spot.address || '';
+                    noteInput.value = spot.note || '';
+                } else {
+                    alert(t('This attraction no longer exists. Refresh the trip and try again.'));
+                    return;
                 }
             } else {
                 TravelI18n.setText(title, 'Add Attraction');
@@ -1444,6 +1464,7 @@
                 addrInput.value = '';
                 noteInput.value = '';
             }
+            itineraryMap.resetSavedLocation(selectedSpot);
             savedSpotsModalBS.show();
         }
 
@@ -1457,16 +1478,29 @@
                 alert(t('Name is required'));
                 return;
             }
+            const coordinates = itineraryMap.getSavedCoordinates();
+            if (!address.trim() || !coordinates) {
+                itineraryMap.updateSavedLocationStatus('Find and confirm the address on the map before saving.');
+                document.getElementById('savedSpotAddress').focus();
+                return;
+            }
+            if (document.getElementById('savedSpotMapWrap').hidden) {
+                itineraryMap.updateSavedLocationStatus('Map could not load. Check your connection and reload.');
+                return;
+            }
 
             let saved = JSON.parse(TripStore.getItem('savedAttractions')) || [];
             
             if(id) {
                 const idx = saved.findIndex(s => s.id == id);
                 if(idx !== -1) {
-                    saved[idx] = { ...saved[idx], name, address, note };
+                    saved[idx] = { ...saved[idx], name, address, note, ...coordinates };
+                } else {
+                    alert(t('This attraction no longer exists. Refresh the trip and try again.'));
+                    return;
                 }
             } else {
-                saved.push({ id: newRecordId(), name, address, note });
+                saved.push({ id: newRecordId(), name, address, note, ...coordinates });
             }
 
             if (!await saveTripData({ savedAttractions: JSON.stringify(saved) })) return;
@@ -1493,7 +1527,14 @@
             
             const saved = JSON.parse(TripStore.getItem('savedAttractions')) || [];
             const spot = saved.find(s => s.id === spotId);
-            if(!spot) return;
+            if (!spot) {
+                alert(t('This attraction no longer exists. Refresh the trip and try again.'));
+                return;
+            }
+            if (typeof spot.address !== 'string' || !spot.address.trim() || !itineraryMap.hasCoordinates(spot)) {
+                alert(t('Edit this attraction and find its address on the map before adding it to the itinerary.'));
+                return;
+            }
 
             document.getElementById('addSpotId').value = spotId;
             document.getElementById('addSpotNameLabel').textContent = spot.name;
@@ -1501,6 +1542,7 @@
             document.getElementById('addToEndTime').value = '';
             document.getElementById('addToOvernight').checked = false;
             document.getElementById('addToEndDate').value = '';
+            document.getElementById('addToTransport').value = 'walking';
             
             const select = document.getElementById('addToDaySelect');
             select.innerHTML = '';
@@ -1527,9 +1569,18 @@
             if(spot) {
                 const endDayOffset = overnightOffset(dayIndex, startTime, endTime, 'addToOvernight', 'addToEndDate');
                 if (endDayOffset === null) return;
-                if (!await saveSpot(dayIndex, spot.name, spot.address, startTime, endTime, null, { endDayOffset })) return;
+                if (typeof spot.address !== 'string' || !spot.address.trim() || !itineraryMap.hasCoordinates(spot)) {
+                    alert(t('Edit this attraction and find its address on the map before adding it to the itinerary.'));
+                    return;
+                }
+                const transport = document.getElementById('addToTransport').value;
+                if (!await saveSpot(dayIndex, spot.name, spot.address, startTime, endTime, null, {
+                    latitude: spot.latitude, longitude: spot.longitude, transport, endDayOffset
+                })) return;
                 alert(t('Added to itinerary!'));
                 addToItineraryModalBS.hide();
+            } else {
+                alert(t('This attraction no longer exists. Refresh the trip and try again.'));
             }
         }
 

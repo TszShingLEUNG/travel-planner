@@ -129,3 +129,86 @@ test('location control hides when the map is shrunk', () => {
     toggle.listeners.click.call(toggle);
     assert.equal(app.element('mapLocationBtn').hidden, false);
 });
+
+test('walking and driving draw full provider geometry without replacing it with a straight line', async () => {
+    const calls = [];
+    const coordinates = [[0, 0], [1, 0.4], [2, 1], [3, 0.3], [4, 0]];
+    const app = setup(async request => {
+        calls.push(request);
+        return { features: [{ geometry: { type: 'LineString', coordinates } }] };
+    });
+    await app.api.render([spot(1, 0, 'walking'), spot(2, 4, 'driving'), spot(3, 8)]);
+    assert.deepEqual(calls.map(call => call.profile), ['foot-walking', 'driving-car']);
+    const routes = app.group.layers.filter(item => item.kind === 'geoJSON');
+    assert.equal(routes.length, 2);
+    for (const route of routes) {
+        assert.deepEqual(route.point.features[0].geometry.coordinates, coordinates);
+        assert.equal(route.options.style.smoothFactor, 0);
+    }
+    assert.equal(app.group.layers.filter(item => item.kind === 'polyline').length, 0);
+});
+
+test('routing failures are reported without drawing a misleading straight-line fallback', async () => {
+    const app = setup(async () => { throw new Error('Route service unavailable'); });
+    await app.api.render([spot(1, 0, 'driving'), spot(2, 4)]);
+    assert.match(app.element('mapStatus').textContent, /Route service unavailable/);
+    assert.equal(app.group.layers.filter(item => item.kind === 'polyline' || item.kind === 'geoJSON').length, 0);
+});
+
+test('saved attraction lookup stores valid coordinates and clears them when the address changes', async () => {
+    const requests = [];
+    const app = setup(async request => {
+        requests.push(request);
+        return { features: [{ geometry: { coordinates: [135.77, 35.01] }, properties: { label: 'Kyoto' } }] };
+    });
+    app.ready();
+    app.element('savedSpotAddress').value = 'Kyoto';
+    await app.element('locateSavedSpotBtn').listeners.click();
+    assert.equal(requests[0].address, 'Kyoto');
+    const point = app.api.getSavedCoordinates();
+    assert.equal(point.latitude, 35.01);
+    assert.equal(point.longitude, 135.77);
+    assert.match(app.element('savedSpotLocationStatus').textContent, /Kyoto/);
+    app.element('savedSpotAddress').listeners.input();
+    assert.equal(app.api.getSavedCoordinates(), null);
+    app.api.resetSavedLocation({ latitude: 0, longitude: 0 });
+    assert.equal(app.api.getSavedCoordinates().latitude, 0);
+    app.api.resetSavedLocation({ latitude: 91, longitude: 1 });
+    assert.equal(app.api.getSavedCoordinates(), null);
+});
+
+test('stale saved-attraction lookups cannot overwrite a newer address or enable its pending button', async () => {
+    const pending = [];
+    const app = setup(() => new Promise(resolve => pending.push(resolve)));
+    app.ready();
+    app.element('savedSpotAddress').value = 'Old address';
+    const oldRequest = app.element('locateSavedSpotBtn').listeners.click();
+    app.element('savedSpotAddress').value = 'New address';
+    app.element('savedSpotAddress').listeners.input();
+    const newRequest = app.element('locateSavedSpotBtn').listeners.click();
+    pending[0]({ features: [{ geometry: { coordinates: [1, 2] }, properties: {} }] });
+    await oldRequest;
+    assert.equal(app.api.getSavedCoordinates(), null);
+    assert.equal(app.element('locateSavedSpotBtn').disabled, true);
+    pending[1]({ features: [{ geometry: { coordinates: [3, 4] }, properties: {} }] });
+    await newRequest;
+    assert.equal(app.api.getSavedCoordinates().latitude, 4);
+    assert.equal(app.element('locateSavedSpotBtn').disabled, false);
+});
+
+test('address lookup rejects invalid coordinates and ignores results after modal close', async () => {
+    let resolve;
+    const app = setup(() => new Promise(done => { resolve = done; }));
+    app.ready();
+    app.element('savedSpotAddress').value = 'Somewhere';
+    const closedRequest = app.element('locateSavedSpotBtn').listeners.click();
+    app.element('savedSpotModal').listeners['hidden.bs.modal']();
+    resolve({ features: [{ geometry: { coordinates: [1, 2] } }] });
+    await closedRequest;
+    assert.equal(app.api.getSavedCoordinates(), null);
+    const invalidRequest = app.element('locateSavedSpotBtn').listeners.click();
+    resolve({ features: [{ geometry: { coordinates: [181, 2] } }] });
+    await invalidRequest;
+    assert.equal(app.api.getSavedCoordinates(), null);
+    assert.match(app.element('savedSpotLocationStatus').textContent, /invalid coordinates/);
+});

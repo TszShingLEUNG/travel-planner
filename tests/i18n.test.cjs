@@ -81,6 +81,15 @@ test('translates status updates without altering unknown or user-provided text',
     assert.equal(element.textContent, 'User-entered place');
 });
 
+test('translates lookup results while preserving the original place label', () => {
+    const app = setup();
+    const element = { textContent: '', isConnected: true };
+    app.window.TravelI18n.setText(element, 'Found: {label}. Check this is the correct location.', { label: 'Tokyo {lat}' });
+    app.selector.value = 'zh-Hant';
+    app.selector.change();
+    assert.equal(element.textContent, '已找到：Tokyo {lat}。請確認位置正確。');
+});
+
 test('shows an explicit warning when language preference cannot be stored', () => {
     const app = setup({ failStorage: true, browserLanguage: 'zh-HK' });
     assert.match(app.status.textContent, /無法/);

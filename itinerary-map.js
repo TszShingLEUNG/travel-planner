@@ -2,11 +2,12 @@
     let map;
     let layer;
     let renderVersion = 0;
-    let lookupVersion = 0;
     let currentSpots = [];
     let markers = new Map();
     let locationMarker;
     let locationAccuracy;
+    let savedPreviewMap;
+    let savedPreviewMarker;
     const routeCache = new Map();
     const element = id => document.getElementById(id);
     const t = text => window.TravelI18n ? window.TravelI18n.t(text) : text;
@@ -16,62 +17,137 @@
         element('mapStatus').textContent = mapMessages.map(message => typeof message === 'string'
             ? t(message) : t(message.key).replace('{count}', message.count)).join(' ');
     }
-    function translateZoomControls() {
-        if (!map || !map.zoomControl) return;
-        for (const [button, key] of [[map.zoomControl._zoomInButton, 'Zoom in'], [map.zoomControl._zoomOutButton, 'Zoom out']]) {
+    function translateZoomControls(target = map) {
+        if (!target || !target.zoomControl) return;
+        for (const [button, key] of [[target.zoomControl._zoomInButton, 'Zoom in'], [target.zoomControl._zoomOutButton, 'Zoom out']]) {
             if (!button) continue;
             button.title = t(key);
             button.setAttribute('aria-label', t(key));
         }
     }
 
-    function updateLocationStatus(message) {
-        const lat = element('modalSpotLatitude').value;
-        const lon = element('modalSpotLongitude').value;
-        const text = message || (lat && lon
-            ? `Location selected: ${lat}, ${lon}.`
-            : 'Find the address to place this spot on the map.');
-        if (window.TravelI18n) window.TravelI18n.setText(element('spotLocationStatus'), text);
-        else element('spotLocationStatus').textContent = text;
-    }
-
-    async function locateSpot() {
-        const address = element('modalSpotAddress').value.trim();
-        if (!address) {
-            updateLocationStatus('Enter an address first.');
-            return;
-        }
-        if (!window.TravelAccount.isSignedIn()) {
-            updateLocationStatus('Sign in to use address search.');
-            return;
-        }
-        const version = ++lookupVersion;
-        const button = element('locateSpotBtn');
-        button.disabled = true;
-        updateLocationStatus('Searching for address...');
-        try {
-            const result = await window.TravelAccount.invokeMap({ action: 'geocode', address });
-            if (version !== lookupVersion) return;
-            const feature = result.features && result.features[0];
-            if (!feature || !feature.geometry || !Array.isArray(feature.geometry.coordinates)) {
-                throw new Error('No matching address found. Try a more specific address.');
-            }
-            const [lon, lat] = feature.geometry.coordinates;
-            if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('The address service returned invalid coordinates.');
-            element('modalSpotLatitude').value = lat;
-            element('modalSpotLongitude').value = lon;
-            updateLocationStatus(`Found: ${feature.properties.label || address}. Check this is the correct location.`);
-        } catch (error) {
-            if (version === lookupVersion) updateLocationStatus(error.message);
-        } finally {
-            button.disabled = false;
-        }
-    }
-
     function hasCoordinates(spot) {
-        return typeof spot.latitude === 'number' && Number.isFinite(spot.latitude) &&
+        return spot && typeof spot.latitude === 'number' && Number.isFinite(spot.latitude) &&
             typeof spot.longitude === 'number' && Number.isFinite(spot.longitude) &&
             Math.abs(spot.latitude) <= 90 && Math.abs(spot.longitude) <= 180;
+    }
+
+    function createAddressLookup(ids) {
+        let version = 0;
+        const getCoordinates = () => {
+            const lat = element(ids.latitude).value;
+            const lon = element(ids.longitude).value;
+            if (lat === '' || lon === '') return null;
+            const point = { latitude: Number(lat), longitude: Number(lon) };
+            return hasCoordinates(point) ? point : null;
+        };
+        function updateStatus(message, values) {
+            const point = getCoordinates();
+            const text = message || (point
+                ? 'Location selected: {lat}, {lon}.'
+                : 'Find the address to place this spot on the map.');
+            const params = values || (point ? { lat: point.latitude, lon: point.longitude } : {});
+            if (window.TravelI18n) window.TravelI18n.setText(element(ids.status), text, params);
+            else element(ids.status).textContent = text.replace(/\{([a-zA-Z]+)\}/g, (match, key) =>
+                Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match);
+        }
+        function invalidate(clear) {
+            version++;
+            element(ids.button).disabled = false;
+            if (clear) {
+                element(ids.latitude).value = '';
+                element(ids.longitude).value = '';
+                updateStatus();
+                if (ids.onChange) ids.onChange(null);
+            }
+        }
+        function reset(point) {
+            invalidate(false);
+            element(ids.latitude).value = hasCoordinates(point) ? point.latitude : '';
+            element(ids.longitude).value = hasCoordinates(point) ? point.longitude : '';
+            updateStatus();
+            if (ids.onChange) ids.onChange(getCoordinates());
+        }
+        async function locate() {
+            const address = element(ids.address).value.trim();
+            if (!address) {
+                updateStatus('Enter an address first.');
+                return;
+            }
+            if (!window.TravelAccount.isSignedIn()) {
+                updateStatus('Sign in to use address search.');
+                return;
+            }
+            invalidate(true);
+            const requestVersion = version;
+            element(ids.button).disabled = true;
+            updateStatus('Searching for address...');
+            try {
+                const result = await window.TravelAccount.invokeMap({ action: 'geocode', address });
+                if (requestVersion !== version) return;
+                const feature = result.features && result.features[0];
+                if (!feature || !feature.geometry || !Array.isArray(feature.geometry.coordinates)) {
+                    throw new Error('No matching address found. Try a more specific address.');
+                }
+                const [longitude, latitude] = feature.geometry.coordinates;
+                if (!hasCoordinates({ latitude, longitude })) throw new Error('The address service returned invalid coordinates.');
+                element(ids.latitude).value = latitude;
+                element(ids.longitude).value = longitude;
+                updateStatus('Found: {label}. Check this is the correct location.', {
+                    label: (feature.properties && feature.properties.label) || address
+                });
+                if (ids.onChange) ids.onChange(getCoordinates());
+            } catch (error) {
+                if (requestVersion === version) updateStatus(error.message);
+            } finally {
+                if (requestVersion === version) element(ids.button).disabled = false;
+            }
+        }
+        function init() {
+            element(ids.button).addEventListener('click', locate);
+            element(ids.address).addEventListener('input', () => invalidate(true));
+            element(ids.modal).addEventListener('hidden.bs.modal', () => invalidate(false));
+        }
+        return { init, invalidate, reset, getCoordinates, updateStatus };
+    }
+    const spotLookup = createAddressLookup({
+        address: 'modalSpotAddress', latitude: 'modalSpotLatitude', longitude: 'modalSpotLongitude',
+        status: 'spotLocationStatus', button: 'locateSpotBtn', modal: 'spotModal'
+    });
+    const savedLookup = createAddressLookup({
+        address: 'savedSpotAddress', latitude: 'savedSpotLatitude', longitude: 'savedSpotLongitude',
+        status: 'savedSpotLocationStatus', button: 'locateSavedSpotBtn', modal: 'savedSpotModal',
+        onChange: updateSavedPreview
+    });
+
+    function updateSavedPreview(point) {
+        const wrap = element('savedSpotMapWrap');
+        if (!point) {
+            wrap.hidden = true;
+            if (savedPreviewMap && savedPreviewMarker) savedPreviewMap.removeLayer(savedPreviewMarker);
+            savedPreviewMarker = null;
+            return;
+        }
+        if (typeof L === 'undefined') {
+            wrap.hidden = true;
+            savedLookup.updateStatus('Map could not load. Check your connection and reload.');
+            return;
+        }
+        wrap.hidden = false;
+        if (!savedPreviewMap) {
+            savedPreviewMap = L.map('savedSpotMap');
+            savedPreviewMap.attributionControl.setPrefix(false);
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(savedPreviewMap);
+            translateZoomControls(savedPreviewMap);
+        }
+        if (savedPreviewMarker) savedPreviewMap.removeLayer(savedPreviewMarker);
+        const position = [point.latitude, point.longitude];
+        savedPreviewMarker = L.marker(position).addTo(savedPreviewMap);
+        savedPreviewMap.setView(position, 16);
+        setTimeout(() => savedPreviewMap.invalidateSize(), 0);
     }
 
     function sortSpots(spots) {
@@ -210,7 +286,7 @@
                     if (version !== renderVersion) return;
                     const segments = routeSegments(route);
                     addRouteNumber(segments, i + 1);
-                    L.geoJSON(route, { style: { color: mode === 'driving' ? '#3d77a4' : '#66976a', weight: 5 } }).addTo(layer);
+                    L.geoJSON(route, { style: { color: mode === 'driving' ? '#3d77a4' : '#66976a', weight: 5, smoothFactor: 0 } }).addTo(layer);
                 } catch (error) {
                     if (version !== renderVersion) return;
                     messages.push(`${from.name} to ${to.name}: ${error.message}`);
@@ -266,16 +342,14 @@
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-        element('locateSpotBtn').addEventListener('click', locateSpot);
-        element('modalSpotAddress').addEventListener('input', function () {
-            lookupVersion++;
-            element('modalSpotLatitude').value = '';
-            element('modalSpotLongitude').value = '';
-            updateLocationStatus();
+        spotLookup.init();
+        savedLookup.init();
+        element('savedSpotModal').addEventListener('shown.bs.modal', () => {
+            if (savedPreviewMap && !element('savedSpotMapWrap').hidden) savedPreviewMap.invalidateSize();
         });
-        element('spotModal').addEventListener('hidden.bs.modal', function () { lookupVersion++; });
         window.addEventListener('travel-auth-change', function () {
-            lookupVersion++;
+            spotLookup.invalidate(false);
+            savedLookup.invalidate(false);
             routeCache.clear();
             render(currentSpots);
         });
@@ -297,6 +371,7 @@
             button.setAttribute('aria-label', label);
             button.title = label;
             translateZoomControls();
+            translateZoomControls(savedPreviewMap);
         });
         render([]);
     });
@@ -305,7 +380,11 @@
         render,
         sortSpots,
         focusSpot,
-        updateLocationStatus,
+        updateLocationStatus: spotLookup.updateStatus,
+        resetSavedLocation: savedLookup.reset,
+        getSavedCoordinates: savedLookup.getCoordinates,
+        updateSavedLocationStatus: savedLookup.updateStatus,
+        hasCoordinates,
         refreshSize: () => { if (map) setTimeout(() => map.invalidateSize(), 0); }
     };
 }());

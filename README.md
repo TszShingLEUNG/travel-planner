@@ -49,8 +49,8 @@ Supabase 預設寄信服務通常只寄給專案團隊成員，而且每小時�
 ## 日常使用
 
 1. 在任何頁面按上方行程列的 **Sign in** 開啟登入視窗，或在該視窗按 **Create account** 註冊。確認電郵後使用登入視窗登入；登入後帳戶資料和登出按鈕位於 Settings。登入後在上方輸入名稱建立行程，或從下拉選單選擇已加入的行程。
-2. 設定日期後新增景點。輸入地址按 **Find on map**，核對搜尋結果再儲存。舊版瀏覽器資料不會自動匯入。
-3. 每個景點所選的交通方式代表前往下一個景點；地圖按開始時間順序連接當日相鄰景點，連線上的數字代表該段路線的順序。未定位的景點不會被跳過而直接連接其他景點。按行程景點可移動地圖；若沒有座標，請編輯景點並按 **Find on map**。
+2. 設定日期後新增景點。行程景點可輸入地址並按 **Find on map** 定位。新增或編輯收藏景點時，必須輸入地址、按 **Find on map**，並核對搜尋結果與地圖預覽後才可儲存；修改地址後須重新搜尋。舊收藏若未有座標，請先編輯並定位，再加入行程。舊版瀏覽器資料不會自動匯入。
+3. 從收藏加入行程時可選擇前往下一個景點的交通方式，收藏的座標會一併帶入。每個行程景點所選的交通方式代表前往下一個景點；地圖按開始時間順序連接當日相鄰景點，連線上的數字代表該段路線的順序。步行及駕車使用 OpenRouteService 返回的道路路線並保留路線細節；公共交通虛線只作示意。路線服務失敗時會顯示錯誤，不會以直線冒充實際步行或駕車路線。未定位的景點不會被跳過而直接連接其他景點。按行程景點可移動地圖；若沒有座標，請編輯景點並按 **Find on map**。
 4. 手機地圖預設約佔螢幕高度 2/3；左下角縮放圖示可縮至 1/5 或展開。旁邊的定位圖示會在取得瀏覽器授權後顯示目前位置；縮小地圖時定位圖示會隱藏。定位只顯示於目前頁面，不會儲存到行程或資料庫。定位需要 HTTPS（本機 localhost 亦可）及瀏覽器位置權限。
 5. 行程下拉選單旁的重新整理、邀請及加號圖示分別用於載入最新資料、產生邀請連結及建立新行程。只有擁有者可產生邀請連結，複製後分享。所有成員可共同編輯行程、開支、收藏和參考連結；**Clear** 會清除該行程所有成員共用的日期、景點和開支。
 6. 在 **Expenses** 按 Excel 圖示，將目前載入行程的所有已儲存開支下載為 `travel-expenses.xlsx`。日期、分類、備註、付款方式、數額及幣種分欄；不同幣種不會自動換算。要先載入朋友的最新修改，可按行程選單旁的重新整理圖示。匯出於瀏覽器完成，不會上傳開支資料；首次匯出需連線下載 SheetJS 匯出函式庫。若沒有記錄或函式庫載入失敗，頁面會顯示提示。
@@ -71,6 +71,6 @@ Supabase 預設寄信服務通常只寄給專案團隊成員，而且每小時�
 
 本機預覽：在專案資料夾執行 `python -m http.server 8000`，瀏覽 `http://localhost:8000`。地圖服務需已部署的 Function、Supabase 登入和網絡連線。OpenRouteService 金鑰只存放於 Supabase 的 `ORS_API_KEY` secret；如曾公開該金鑰，請先撤銷並重新產生。代理限制每個帳戶每小時 100 次，以及整個網站每日 1,000 次請求；這不保證完全防止濫用。
 
-Node.js 22.20 或以上可執行 `node --test tests\account.test.cjs tests\i18n.test.cjs tests\expense-export.test.cjs tests\spot-schedule.test.cjs tests\itinerary-map.test.cjs tests\map-proxy.test.cjs`。`tests\shared-trips.sql` 在交易內建立臨時測試資料並回滾，用於檢查成員權限、邀請和版本衝突。測試不應取代正式部署後的驗證。
+Node.js 22.20 或以上可執行 `node --test tests\account.test.cjs tests\i18n.test.cjs tests\expense-export.test.cjs tests\spot-schedule.test.cjs tests\saved-attractions.test.cjs tests\itinerary-map.test.cjs tests\map-proxy.test.cjs`。`tests\shared-trips.sql` 在交易內建立臨時測試資料並回滾，用於檢查成員權限、邀請和版本衝突。測試不應取代正式部署後的驗證。
 
 地圖使用 OpenStreetMap 公共圖磚服務，須遵守其[使用政策](https://operations.osmfoundation.org/policies/tiles/)，服務沒有可用性保證。
