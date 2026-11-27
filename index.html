@@ -318,6 +318,9 @@
                         </div>
                     </div>
                     <div class="col-12 col-md-4 d-flex gap-2 justify-content-md-end">
+                        <button id="screenshotImportBtn" type="button" class="btn btn-outline-secondary icon-btn" aria-label="Import screenshot" title="Import screenshot">
+                            <i class="fa-solid fa-image" aria-hidden="true"></i>
+                        </button>
                         <button id="actionBtn" class="btn gold-gradient icon-btn" aria-label="Add spot" title="Add spot">
                             <i class="fa-solid fa-plus" aria-hidden="true"></i>
                         </button>
@@ -508,6 +511,56 @@
         </div>
     </div>
 
+    <div id="screenshotImportModal" class="modal fade" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+            <div class="modal-content border-0 shadow-card">
+                <div class="modal-header border-0">
+                    <h5 class="modal-title fw-bold">Import screenshot</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <fieldset id="screenshotControls">
+                    <p class="small text-muted">Images are processed on this device. The OCR engine and language data are downloaded when first used; images are not sent to OpenRouter.</p>
+                    <p class="small text-muted">Finding an address sends that address to the map provider. Review each result before saving.</p>
+                    <div class="row g-2">
+                        <div class="col-md-8">
+                            <label for="screenshotFile" class="form-label">Screenshot</label>
+                            <input id="screenshotFile" type="file" class="form-control" accept="image/png,image/jpeg,image/webp">
+                            <div class="form-text">PNG, JPEG or WebP; maximum 10 MB.</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="screenshotLanguage" class="form-label">Text language</label>
+                            <select id="screenshotLanguage" class="form-select">
+                                <option value="eng">English</option>
+                                <option value="chi_tra">繁體中文</option>
+                                <option value="chi_sim">简体中文</option>
+                                <option value="jpn">日本語</option>
+                                <option value="spa">Español</option>
+                                <option value="fra">Français</option>
+                                <option value="kor">한국어</option>
+                                <option value="deu">Deutsch</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button id="screenshotRecognizeBtn" type="button" class="btn btn-outline-secondary mt-3">Recognize screenshot</button>
+                    <p id="screenshotStatus" class="small mt-2" role="status" aria-live="polite"></p>
+                    <div class="mt-3">
+                        <label for="screenshotText" class="form-label">Recognized or pasted itinerary text</label>
+                        <textarea id="screenshotText" class="form-control" rows="5"></textarea>
+                        <div class="form-text">Check the text, then create candidates. Unrelated text may appear; select and verify only the places you want.</div>
+                    </div>
+                    <button id="screenshotCandidatesBtn" type="button" class="btn btn-outline-secondary mt-2">Create candidates</button>
+                    <div id="screenshotCandidates" class="mt-3"></div>
+                    </fieldset>
+                </div>
+                <div class="modal-footer border-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button id="screenshotSaveBtn" type="button" class="btn gold-gradient text-white">Save confirmed places</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal for Adding Scenic Spot -->
     <div id="spotModal" class="modal fade" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -531,6 +584,9 @@
                         <input type="text" id="modalSpotAddress" class="form-control" placeholder="e.g., Minato City, Tokyo">
                         <button type="button" id="locateSpotBtn" class="btn btn-sm btn-outline-secondary mt-2">Find on map</button>
                         <div id="spotLocationStatus" class="small text-muted mt-1" role="status"></div>
+                        <div id="spotMapWrap" class="mt-2" hidden>
+                            <div id="spotMap" aria-label="Attraction location preview" style="height: 190px; border-radius: 0.75rem;"></div>
+                        </div>
                         <input type="hidden" id="modalSpotLatitude">
                         <input type="hidden" id="modalSpotLongitude">
                     </div>
@@ -683,12 +739,13 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3"></script>
     <script src="map-config.js"></script>
-    <script src="i18n.js?v=20261127-3"></script>
+    <script src="i18n.js?v=20261127-5"></script>
     <script src="account.js?v=20261127-2"></script>
-    <script src="trip-store.js?v=20261127-2"></script>
+    <script src="trip-store.js?v=20261127-3"></script>
     <script src="spot-schedule.js"></script>
     <script src="expense-export.js"></script>
-    <script src="itinerary-map.js?v=20261127-3"></script>
+    <script src="itinerary-map.js?v=20261127-4"></script>
+    <script src="screenshot-import.js?v=20261127-1"></script>
 
     <!-- Scripts -->
     <script>
@@ -1148,7 +1205,7 @@
             }
 
             updateOvernightControls('modalDaySelect', 'modalSpotOvernight', 'modalSpotEndDateWrap', 'modalSpotEndDate');
-            itineraryMap.updateLocationStatus();
+            itineraryMap.resetSpotLocation(spotToEdit);
             spotModalBS.show();
         }
 

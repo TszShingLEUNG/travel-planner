@@ -4,10 +4,9 @@
     let renderVersion = 0;
     let currentSpots = [];
     let markers = new Map();
+    let mainPopupLinks = [];
     let locationMarker;
     let locationAccuracy;
-    let savedPreviewMap;
-    let savedPreviewMarker;
     const routeCache = new Map();
     const element = id => document.getElementById(id);
     const t = text => window.TravelI18n ? window.TravelI18n.t(text) : text;
@@ -24,6 +23,21 @@
             button.title = t(key);
             button.setAttribute('aria-label', t(key));
         }
+    }
+
+    function mapPopup(label, query, onLink) {
+        const content = document.createElement('div');
+        const name = document.createElement('div');
+        const link = document.createElement('a');
+        name.textContent = label;
+        link.textContent = t('Open in Google Maps');
+        link.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        onLink(link);
+        content.appendChild(name);
+        content.appendChild(link);
+        return content;
     }
 
     function hasCoordinates(spot) {
@@ -110,45 +124,64 @@
         }
         return { init, invalidate, reset, getCoordinates, updateStatus };
     }
+    function createPreview(wrapId, mapId, addressId, reportError) {
+        let previewMap;
+        let marker;
+        let googleLink;
+        function update(point) {
+            const wrap = element(wrapId);
+            if (!point) {
+                wrap.hidden = true;
+                if (previewMap && marker) previewMap.removeLayer(marker);
+                marker = null;
+                googleLink = null;
+                return;
+            }
+            if (typeof L === 'undefined') {
+                wrap.hidden = true;
+                reportError();
+                return;
+            }
+            wrap.hidden = false;
+            if (!previewMap) {
+                previewMap = L.map(mapId);
+                previewMap.attributionControl.setPrefix(false);
+                L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                }).addTo(previewMap);
+                translateZoomControls(previewMap);
+            }
+            if (marker) previewMap.removeLayer(marker);
+            const position = [point.latitude, point.longitude];
+            const address = element(addressId).value.trim();
+            marker = L.marker(position).bindPopup(mapPopup(address, address || position.join(','), link => { googleLink = link; })).addTo(previewMap);
+            previewMap.setView(position, 16);
+            setTimeout(() => previewMap.invalidateSize(), 0);
+        }
+        return {
+            update,
+            refresh: () => { if (previewMap && !element(wrapId).hidden) previewMap.invalidateSize(); },
+            translate: () => {
+                translateZoomControls(previewMap);
+                if (googleLink) googleLink.textContent = t('Open in Google Maps');
+            }
+        };
+    }
+    const spotPreview = createPreview('spotMapWrap', 'spotMap', 'modalSpotAddress',
+        () => spotLookup.updateStatus('Map could not load. Check your connection and reload.'));
+    const savedPreview = createPreview('savedSpotMapWrap', 'savedSpotMap', 'savedSpotAddress',
+        () => savedLookup.updateStatus('Map could not load. Check your connection and reload.'));
     const spotLookup = createAddressLookup({
         address: 'modalSpotAddress', latitude: 'modalSpotLatitude', longitude: 'modalSpotLongitude',
-        status: 'spotLocationStatus', button: 'locateSpotBtn', modal: 'spotModal'
+        status: 'spotLocationStatus', button: 'locateSpotBtn', modal: 'spotModal',
+        onChange: spotPreview.update
     });
     const savedLookup = createAddressLookup({
         address: 'savedSpotAddress', latitude: 'savedSpotLatitude', longitude: 'savedSpotLongitude',
         status: 'savedSpotLocationStatus', button: 'locateSavedSpotBtn', modal: 'savedSpotModal',
-        onChange: updateSavedPreview
+        onChange: savedPreview.update
     });
-
-    function updateSavedPreview(point) {
-        const wrap = element('savedSpotMapWrap');
-        if (!point) {
-            wrap.hidden = true;
-            if (savedPreviewMap && savedPreviewMarker) savedPreviewMap.removeLayer(savedPreviewMarker);
-            savedPreviewMarker = null;
-            return;
-        }
-        if (typeof L === 'undefined') {
-            wrap.hidden = true;
-            savedLookup.updateStatus('Map could not load. Check your connection and reload.');
-            return;
-        }
-        wrap.hidden = false;
-        if (!savedPreviewMap) {
-            savedPreviewMap = L.map('savedSpotMap');
-            savedPreviewMap.attributionControl.setPrefix(false);
-            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 19,
-                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            }).addTo(savedPreviewMap);
-            translateZoomControls(savedPreviewMap);
-        }
-        if (savedPreviewMarker) savedPreviewMap.removeLayer(savedPreviewMarker);
-        const position = [point.latitude, point.longitude];
-        savedPreviewMarker = L.marker(position).addTo(savedPreviewMap);
-        savedPreviewMap.setView(position, 16);
-        setTimeout(() => savedPreviewMap.invalidateSize(), 0);
-    }
 
     function sortSpots(spots) {
         return [...spots].sort((a, b) => {
@@ -247,13 +280,14 @@
         map.closePopup();
         layer.clearLayers();
         markers = new Map();
+        mainPopupLinks = [];
         const ordered = sortSpots(spots);
         const points = [];
         ordered.forEach((spot, index) => {
             if (!hasCoordinates(spot)) return;
             const point = [spot.latitude, spot.longitude];
-            const label = document.createElement('span');
-            label.textContent = `${index + 1}. ${spot.name}`;
+            const label = mapPopup(`${index + 1}. ${spot.name}`, spot.address || `${spot.latitude},${spot.longitude}`,
+                link => mainPopupLinks.push(link));
             markers.set(String(spot.id), L.marker(point).bindPopup(label).addTo(layer));
             points.push(point);
         });
@@ -344,9 +378,8 @@
     document.addEventListener('DOMContentLoaded', function () {
         spotLookup.init();
         savedLookup.init();
-        element('savedSpotModal').addEventListener('shown.bs.modal', () => {
-            if (savedPreviewMap && !element('savedSpotMapWrap').hidden) savedPreviewMap.invalidateSize();
-        });
+        element('spotModal').addEventListener('shown.bs.modal', spotPreview.refresh);
+        element('savedSpotModal').addEventListener('shown.bs.modal', savedPreview.refresh);
         window.addEventListener('travel-auth-change', function () {
             spotLookup.invalidate(false);
             savedLookup.invalidate(false);
@@ -371,7 +404,9 @@
             button.setAttribute('aria-label', label);
             button.title = label;
             translateZoomControls();
-            translateZoomControls(savedPreviewMap);
+            spotPreview.translate();
+            savedPreview.translate();
+            mainPopupLinks.forEach(link => { link.textContent = t('Open in Google Maps'); });
         });
         render([]);
     });
@@ -381,6 +416,7 @@
         sortSpots,
         focusSpot,
         updateLocationStatus: spotLookup.updateStatus,
+        resetSpotLocation: spotLookup.reset,
         resetSavedLocation: savedLookup.reset,
         getSavedCoordinates: savedLookup.getCoordinates,
         updateSavedLocationStatus: savedLookup.updateStatus,

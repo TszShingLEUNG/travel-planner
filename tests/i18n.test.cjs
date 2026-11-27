@@ -68,6 +68,17 @@ test('selects Chinese variants from browser settings and falls back for invalid 
     assert.equal(setup({ browserLanguage: 'it-IT' }).selector.value, 'en');
 });
 
+test('screenshot import controls and confirmation messages have translations', () => {
+    const app = setup();
+    for (const language of ['zh-Hant', 'zh-Hans', 'ja', 'es', 'fr', 'ko', 'de']) {
+        app.selector.value = language;
+        app.selector.change();
+        for (const text of ['Import screenshot', 'Create candidates', 'Confirm every selected place before saving.']) {
+            assert.notEqual(app.window.TravelI18n.t(text), text, `${language}: ${text}`);
+        }
+    }
+});
+
 test('translates status updates without altering unknown or user-provided text', () => {
     const app = setup();
     const element = { textContent: '', isConnected: true };

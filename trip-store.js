@@ -261,6 +261,7 @@
     window.TripStore = {
         getItem: key => Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null,
         commit,
-        hasTrip: () => Boolean(currentTrip)
+        hasTrip: () => Boolean(currentTrip),
+        getTripId: () => currentTrip ? currentTrip.id : null
     };
 }());

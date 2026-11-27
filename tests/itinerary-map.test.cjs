@@ -9,6 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'itinerary-map.js'), '
 function setup(invokeMap) {
     const elements = new Map();
     const listeners = {};
+    const createdLayers = [];
     const group = {
         layers: [],
         addTo() { return this; },
@@ -36,13 +37,15 @@ function setup(invokeMap) {
         return elements.get(id);
     }
     function layer(kind, point, options) {
-        return {
+        const result = {
             kind, point, options,
             addTo(target) { if (target.layers) target.layers.push(this); return this; },
             bindPopup(label) { this.label = label; return this; },
             getLatLng() { return this.point; },
             openPopup() { this.opened = true; }
         };
+        createdLayers.push(result);
+        return result;
     }
     const L = {
         map: () => map,
@@ -65,7 +68,10 @@ function setup(invokeMap) {
     };
     const document = {
         getElementById: element,
-        createElement: () => ({}),
+        createElement: () => ({
+            children: [], textContent: '',
+            appendChild(child) { this.children.push(child); }
+        }),
         addEventListener: (type, fn) => { listeners[type] = fn; }
     };
     const navigator = {
@@ -74,7 +80,7 @@ function setup(invokeMap) {
         }
     };
     vm.runInNewContext(source, { window: win, document, navigator, L, Map, setTimeout, alert() {} });
-    return { api: win.itineraryMap, map, group, element, ready: () => listeners.DOMContentLoaded() };
+    return { api: win.itineraryMap, map, group, element, createdLayers, ready: () => listeners.DOMContentLoaded() };
 }
 
 function spot(id, longitude, transport = 'walking', startTime = '') {
@@ -91,8 +97,11 @@ test('numbers real and illustrative routes in chronological order and focuses a 
     assert.deepEqual(Array.from(numbers[0].point), [0, 5]);
     assert.deepEqual(Array.from(numbers[1].point), [0, 11]);
     app.api.focusSpot(2);
-    const marker = app.group.layers.find(item => item.label && item.label.textContent === '2. Spot 2');
+    const marker = app.group.layers.find(item => item.label && item.label.children[0].textContent === '2. Spot 2');
     assert.equal(marker.opened, true);
+    assert.equal(marker.label.children[1].target, '_blank');
+    assert.equal(marker.label.children[1].rel, 'noopener noreferrer');
+    assert.match(marker.label.children[1].href, /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/);
     assert.equal(app.element('mapWrap').scrolled, true);
     assert.deepEqual(Array.from(app.map.view.point), [0, 10]);
     assert.match(app.element('mapStatus').textContent, /illustrative/);
@@ -175,6 +184,23 @@ test('saved attraction lookup stores valid coordinates and clears them when the 
     assert.equal(app.api.getSavedCoordinates().latitude, 0);
     app.api.resetSavedLocation({ latitude: 91, longitude: 1 });
     assert.equal(app.api.getSavedCoordinates(), null);
+});
+
+test('itinerary spot lookup displays a preview with a safely encoded Google Maps link', async () => {
+    const app = setup(async () => ({
+        features: [{ geometry: { coordinates: [135.77, 35.01] }, properties: { label: 'Kyoto' } }]
+    }));
+    app.ready();
+    app.element('modalSpotAddress').value = 'Kyoto & Station';
+    await app.element('locateSpotBtn').listeners.click();
+    assert.equal(app.element('spotMapWrap').hidden, false);
+    const marker = app.createdLayers.find(item => item.kind === 'marker' && item.label);
+    assert.equal(marker.label.children[1].href, 'https://www.google.com/maps/search/?api=1&query=Kyoto%20%26%20Station');
+    assert.equal(marker.label.children[1].rel, 'noopener noreferrer');
+    app.element('modalSpotAddress').listeners.input();
+    assert.equal(app.element('spotMapWrap').hidden, true);
+    app.api.resetSpotLocation({ latitude: 35.01, longitude: 135.77 });
+    assert.equal(app.element('spotMapWrap').hidden, false);
 });
 
 test('stale saved-attraction lookups cannot overwrite a newer address or enable its pending button', async () => {
