@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'account.js'), 'utf8')
 function setup(hash = '', search = '', persisted = new Map(), initialTime = 1000000) {
     const elements = new Map();
     const listeners = {};
-    const calls = { resets: [], updates: [], tabs: [], signups: [], resends: [], modal: [] };
+    const calls = { resets: [], updates: [], tabs: [], signups: [], resends: [], modal: [], signins: [] };
     const timers = new Map();
     let timerId = 0;
     let now = initialTime;
@@ -17,6 +17,12 @@ function setup(hash = '', search = '', persisted = new Map(), initialTime = 1000
     let authListener;
     const auth = {
         onAuthStateChange: fn => { authListener = fn; },
+        signInWithPassword: async values => {
+            calls.signins.push(values);
+            const session = { user: { id: 'user', email: values.email } };
+            authListener('SIGNED_IN', session);
+            return { data: { session }, error: null };
+        },
         signUp: async values => {
             calls.signups.push(values);
             return { data: { session: null }, error: null };
@@ -48,6 +54,7 @@ function setup(hash = '', search = '', persisted = new Map(), initialTime = 1000
                     contains: name => hidden.has(name)
                 },
                 addEventListener(type, fn) { this.listeners[type] = fn; },
+                focus() {},
                 checkValidity() { return this.value.includes('@'); }
             });
         }
@@ -81,7 +88,14 @@ function setup(hash = '', search = '', persisted = new Map(), initialTime = 1000
         Date: class extends Date { static now() { return now; } },
         setTimeout: (fn, delay) => { const id = ++timerId; timers.set(id, { fn, at: now + delay }); return id; },
         clearTimeout: id => timers.delete(id),
-        bootstrap: { Modal: class { show() { calls.modal.push('show'); } } }
+        bootstrap: { Modal: class {
+            constructor(el) { this.el = el; }
+            show() { calls.modal.push('show'); if (this.el.listeners['shown.bs.modal']) this.el.listeners['shown.bs.modal'](); }
+            hide() {
+                calls.modal.push('hide');
+                if (this.el.listeners['hidden.bs.modal']) this.el.listeners['hidden.bs.modal']();
+            }
+        } }
     });
     return {
         element, calls, auth, storage: clientOptions.auth.storage, storageKey: clientOptions.auth.storageKey,
@@ -123,12 +137,44 @@ test('rejects expired stored sessions on reload and does not restore them', () =
     assert.throws(() => app.storage.setItem(app.storageKey, 'refresh'), /expired/);
 });
 
+test('opens sign-in dialog and shows account information only after sign-in', async () => {
+    const app = setup();
+    app.ready();
+    assert.equal(app.element('accountCard').classList.contains('d-none'), true);
+    assert.equal(app.element('overviewLoginBtn').classList.contains('d-none'), false);
+    app.account.openSignIn();
+    assert.deepEqual(app.calls.modal, ['show']);
+    app.element('accountEmail').value = 'person@example.test';
+    app.element('accountPassword').value = 'password';
+    await app.element('loginForm').listeners.submit({ preventDefault() {} });
+    assert.equal(app.calls.signins[0].email, 'person@example.test');
+    assert.equal(app.element('overviewLoginBtn').classList.contains('d-none'), true);
+    assert.equal(app.element('accountCard').classList.contains('d-none'), false);
+    assert.equal(app.element('accountEmailLabel').textContent, 'person@example.test');
+    assert.equal(app.element('accountPassword').value, '');
+    assert.deepEqual(app.calls.modal, ['show', 'hide']);
+});
+
+test('forgot password switches dialog mode and can return to sign-in', () => {
+    const app = setup();
+    app.ready();
+    app.account.openSignIn();
+    app.element('forgotPasswordBtn').listeners.click();
+    assert.equal(app.element('accountPasswordWrap').classList.contains('d-none'), true);
+    assert.equal(app.element('resetActions').classList.contains('d-none'), false);
+    assert.equal(app.element('accountPassword').disabled, true);
+    app.element('backToSignInBtn').listeners.click();
+    assert.equal(app.element('accountPasswordWrap').classList.contains('d-none'), false);
+    assert.equal(app.element('resetActions').classList.contains('d-none'), true);
+    assert.equal(app.element('accountPassword').disabled, false);
+});
+
 test('opens signup modal and sends a public confirmation redirect', async () => {
     const app = setup('#invite=private', '?ignored=1');
     app.ready();
     app.element('accountEmail').value = 'person@example.test';
     app.element('signUpBtn').listeners.click();
-    assert.deepEqual(app.calls.modal, ['show']);
+    assert.deepEqual(app.calls.modal, ['hide', 'show']);
     assert.equal(app.element('signupEmail').value, 'person@example.test');
     app.element('signupPassword').value = 'new-password';
     app.element('signupConfirmPassword').value = 'wrong';
@@ -185,9 +231,10 @@ test('requests a recovery link without exposing whether an account exists', asyn
     app.ready();
     const email = app.element('accountEmail');
     await app.element('forgotPasswordBtn').listeners.click();
+    await app.element('loginForm').listeners.submit({ preventDefault() {} });
     assert.match(app.element('accountStatus').textContent, /valid email/i);
     email.value = 'person@example.test';
-    await app.element('forgotPasswordBtn').listeners.click();
+    await app.element('loginForm').listeners.submit({ preventDefault() {} });
     assert.equal(app.calls.resets.length, 1);
     assert.equal(app.calls.resets[0].email, email.value);
     assert.equal(app.calls.resets[0].options.redirectTo, 'https://example.test/app/');
@@ -221,10 +268,24 @@ test('reports invalid links and server failures, and lets the user cancel recove
     app.element('accountEmail').value = 'person@example.test';
     app.auth.resetPasswordForEmail = async () => ({ error: { message: 'rate limited' } });
     await app.element('forgotPasswordBtn').listeners.click();
+    await app.element('loginForm').listeners.submit({ preventDefault() {} });
     assert.match(app.element('accountStatus').textContent, /rate limited/);
     app.emit('PASSWORD_RECOVERY', { user: { id: 'user', email: 'person@example.test' } });
     app.element('newPassword').value = 'not-saved';
     await app.element('cancelRecoveryBtn').listeners.click();
     assert.equal(app.element('newPassword').value, '');
-    assert.equal(app.element('accountSignedOut').classList.contains('d-none'), false);
+    assert.equal(app.element('overviewLoginBtn').classList.contains('d-none'), false);
+});
+
+test('sign-in failure remains visible in the dialog', async () => {
+    const app = setup();
+    app.ready();
+    app.account.openSignIn();
+    app.element('accountEmail').value = 'person@example.test';
+    app.element('accountPassword').value = 'wrong-password';
+    app.auth.signInWithPassword = async () => ({ data: { session: null }, error: { message: 'Invalid credentials' } });
+    await app.element('loginForm').listeners.submit({ preventDefault() {} });
+    assert.match(app.element('loginStatus').textContent, /Invalid credentials/);
+    assert.equal(app.element('overviewLoginBtn').classList.contains('d-none'), false);
+    assert.deepEqual(app.calls.modal, ['show']);
 });

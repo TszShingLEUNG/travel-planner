@@ -178,7 +178,7 @@
             </div>
             <div class="d-flex align-items-center gap-2">
                 <span class="topbar-note">Plan a little adventure <i class="fa-solid fa-sun ms-1"></i></span>
-                <button id="overviewLoginBtn" type="button" class="btn btn-sm btn-outline-secondary" onclick="switchTab('date-selection'); document.getElementById('accountEmail').focus()">Sign in</button>
+                <button id="overviewLoginBtn" type="button" class="btn btn-sm btn-outline-secondary" onclick="TravelAccount.openSignIn()">Sign in</button>
             </div>
         </div>
     </nav>
@@ -208,7 +208,7 @@
     <!-- Main Content -->
     <main class="container">
         <div class="trip-bar">
-            <div id="tripSignedOut" class="small">Sign in under <button type="button" class="btn btn-link btn-sm p-0" onclick="switchTab('date-selection')">Settings</button> to use cloud trips.</div>
+            <div id="tripSignedOut" class="small"><button type="button" class="btn btn-link btn-sm p-0" onclick="TravelAccount.openSignIn()">Sign in</button> to use cloud trips.</div>
             <div id="tripSignedIn" class="d-none">
                 <div class="trip-bar-actions">
                     <label class="visually-hidden" for="tripSelect">Current trip</label>
@@ -226,18 +226,9 @@
         <!-- Date Selection Section -->
         <section id="date-selection" class="mb-4 d-none page-section">
             <div class="bg-white rounded-4 shadow-card p-4 border border-mistBlue">
-                <div class="account-card mb-4">
+                <div id="accountCard" class="account-card mb-4 d-none">
                     <div class="eyebrow mb-1">Cloud account</div>
                     <h3 class="fw-bold mb-1">Your account</h3>
-                    <p class="small text-muted">Sign in to manage shared trips, expenses and saved attractions.</p>
-                    <div id="accountSignedOut">
-                        <div class="row g-2">
-                            <div class="col-md-5"><label class="visually-hidden" for="accountEmail">Email</label><input id="accountEmail" type="email" autocomplete="email" class="form-control" placeholder="Email"></div>
-                            <div class="col-md-5"><label class="visually-hidden" for="accountPassword">Password</label><input id="accountPassword" type="password" autocomplete="current-password" class="form-control" placeholder="Password"></div>
-                            <div class="col-12 d-flex gap-2 flex-wrap align-items-center"><button type="button" class="btn gold-gradient" id="signInBtn">Sign in</button><button type="button" class="btn btn-outline-secondary" id="signUpBtn">Create account</button></div>
-                            <div class="col-12"><button type="button" class="btn btn-link p-0" id="forgotPasswordBtn">Forgot password?</button></div>
-                        </div>
-                    </div>
                     <div id="accountSignedIn" class="d-none"><span id="accountEmailLabel" class="small me-2"></span><button type="button" class="btn btn-sm btn-outline-secondary" id="signOutBtn">Sign out</button></div>
                     <div id="accountRecovery" class="d-none">
                         <p class="small">Choose a new password for your account.</p>
@@ -350,10 +341,14 @@
                     <h2 class="h4 fw-bold text-deepGray m-0">
                         <span class="text-warmGold">Expense Tracker</span> · Record Spending
                     </h2>
-                    <button id="openExpenseModalBtn" class="btn gold-gradient icon-btn" aria-label="Add expense" title="Add expense">
-                        <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                    </button>
+                    <div class="d-flex gap-2">
+                        <button id="exportExpensesBtn" type="button" class="btn btn-outline-secondary icon-btn" aria-label="Export expenses to Excel" title="Export expenses to Excel"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
+                        <button id="openExpenseModalBtn" class="btn gold-gradient icon-btn" aria-label="Add expense" title="Add expense">
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                        </button>
+                    </div>
                 </div>
+                <p id="expenseExportStatus" class="small text-muted" role="status" aria-live="polite"></p>
 
                 <!-- Expense List -->
                 <div class="table-responsive">
@@ -396,6 +391,27 @@
             </div>
         </section>
     </main>
+
+    <div id="loginModal" class="modal fade" tabindex="-1" aria-labelledby="loginModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-card">
+                <div class="modal-header border-0">
+                    <h5 class="modal-title fw-bold text-deepGray" id="loginModalTitle">Sign in</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="loginForm">
+                        <div class="mb-3"><label class="form-label" for="accountEmail">Email</label><input id="accountEmail" type="email" autocomplete="email" class="form-control" required></div>
+                        <div id="accountPasswordWrap" class="mb-3"><label class="form-label" for="accountPassword">Password</label><input id="accountPassword" type="password" autocomplete="current-password" class="form-control" required></div>
+                        <p id="loginStatus" class="small mb-3" role="status" aria-live="polite"></p>
+                        <div id="loginActions" class="d-flex gap-2 flex-wrap"><button type="submit" class="btn gold-gradient" id="signInBtn">Sign in</button><button type="button" class="btn btn-outline-secondary" id="signUpBtn">Create account</button></div>
+                        <button type="button" class="btn btn-link p-0 mt-3" id="forgotPasswordBtn">Forgot password?</button>
+                        <div id="resetActions" class="d-none"><button type="submit" class="btn gold-gradient" id="sendResetBtn">Send reset link</button><button type="button" class="btn btn-link" id="backToSignInBtn">Back to sign in</button></div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <div id="signupModal" class="modal fade" tabindex="-1" aria-labelledby="signupModalTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -643,6 +659,7 @@
     <script src="account.js"></script>
     <script src="trip-store.js"></script>
     <script src="spot-schedule.js"></script>
+    <script src="expense-export.js"></script>
     <script src="itinerary-map.js"></script>
 
     <!-- Scripts -->
@@ -738,8 +755,6 @@
             if(activeBtn) {
                 activeBtn.classList.add('active');
             }
-            document.getElementById('overviewLoginBtn').classList.toggle('d-none',
-                tabId !== 'overview' || window.TravelAccount.isSignedIn());
             if (tabId === 'overview') itineraryMap.refreshSize();
         }
 
@@ -1220,6 +1235,8 @@
             const openModalBtn = document.getElementById('openExpenseModalBtn');
             const saveBtn = document.getElementById('saveExpenseBtn');
             const listBody = document.getElementById('expenseListBody');
+            const exportBtn = document.getElementById('exportExpensesBtn');
+            const exportStatus = document.getElementById('expenseExportStatus');
             
             // Init Modal
             const expenseModal = new bootstrap.Modal(document.getElementById('expenseModal'));
@@ -1230,6 +1247,30 @@
                 // Set default date to today
                 document.getElementById('expDate').valueAsDate = new Date();
                 expenseModal.show();
+            });
+
+            exportBtn.addEventListener('click', async () => {
+                if (!TripStore.hasTrip()) {
+                    exportStatus.textContent = 'Sign in and select a trip before exporting expenses.';
+                    return;
+                }
+                exportBtn.disabled = true;
+                exportStatus.textContent = 'Preparing Excel file...';
+                try {
+                    const expenses = JSON.parse(TripStore.getItem('tripExpenses')) || [];
+                    if (!Array.isArray(expenses)) throw new Error('Expense data is invalid.');
+                    if (!expenses.length) {
+                        exportStatus.textContent = 'There are no expenses to export.';
+                        return;
+                    }
+                    await ExpenseExport.download(expenses);
+                    exportStatus.textContent = 'Excel download started.';
+                } catch (error) {
+                    console.error('Expense export failed:', error);
+                    exportStatus.textContent = `Could not export expenses: ${error.message}`;
+                } finally {
+                    exportBtn.disabled = false;
+                }
             });
 
             saveBtn.addEventListener('click', async function() {

@@ -42,17 +42,18 @@ Supabase 預設寄信服務通常只寄給專案團隊成員，而且每小時�
 
 `localhost` 是開啟連結的那部裝置本身，不是你的公開網站；手機上的 `localhost:3000` 因此不會連到電腦。請先依上面的步驟設定 **Site URL** 和 **Redirect URLs**，並確保 GitHub Pages 已發佈含最新註冊功能的版本。如果 Authentication → Email Templates 的確認郵件有自訂網址，請檢查沒有寫死 `localhost`，並使用 Supabase 預設的 `{{ .ConfirmationURL }}` 連結。
 
-舊郵件不會自動更新；已失效或已使用的連結不能重複使用。開啟公開網站的 **Settings → Create account**，輸入原本註冊的電郵，按 **Resend confirmation**，然後開啟最新郵件中的連結。無須輸入密碼即可重寄；若帳戶已確認，直接登入即可。重寄可能受電郵頻率限制，若仍出現過期錯誤，請檢查連結是否已被使用、郵件安全掃描器是否提前開啟連結，以及 Supabase Auth logs；不要把完整確認連結分享給任何人。
+舊郵件不會自動更新；已失效或已使用的連結不能重複使用。開啟公開網站，按右上角 **Sign in → Create account**，輸入原本註冊的電郵，按 **Resend confirmation**，然後開啟最新郵件中的連結。無須輸入密碼即可重寄；若帳戶已確認，直接登入即可。重寄可能受電郵頻率限制，若仍出現過期錯誤，請檢查連結是否已被使用、郵件安全掃描器是否提前開啟連結，以及 Supabase Auth logs；不要把完整確認連結分享給任何人。
 
 朋友若是在註冊前開啟邀請連結，完成電郵確認後請**再次開啟原本的邀請連結**，再登入加入。不要將邀請連結公開張貼。
 
 ## 日常使用
 
-1. 到 Settings 按 **Create account**，在視窗輸入電郵及兩次密碼。按電郵中的連結確認後，回到 Settings 登入；如連結失效可在該視窗重寄。登入後在上方輸入名稱建立行程，或從下拉選單選擇已加入的行程。
+1. 在任何頁面按右上角 **Sign in** 開啟登入視窗，或在該視窗按 **Create account** 註冊。確認電郵後使用登入視窗登入；登入後帳戶資料和登出按鈕位於 Settings。登入後在上方輸入名稱建立行程，或從下拉選單選擇已加入的行程。
 2. 設定日期後新增景點。輸入地址按 **Find on map**，核對搜尋結果再儲存。舊版瀏覽器資料不會自動匯入。
 3. 每個景點所選的交通方式代表前往下一個景點；地圖按開始時間順序連接當日相鄰景點，連線上的數字代表該段路線的順序。未定位的景點不會被跳過而直接連接其他景點。按行程景點可移動地圖；若沒有座標，請編輯景點並按 **Find on map**。
 4. 手機地圖預設約佔螢幕高度 2/3；左下角縮放圖示可縮至 1/5 或展開。旁邊的定位圖示會在取得瀏覽器授權後顯示目前位置；縮小地圖時定位圖示會隱藏。定位只顯示於目前頁面，不會儲存到行程或資料庫。定位需要 HTTPS（本機 localhost 亦可）及瀏覽器位置權限。
 5. 行程下拉選單旁的重新整理、邀請及加號圖示分別用於載入最新資料、產生邀請連結及建立新行程。只有擁有者可產生邀請連結，複製後分享。所有成員可共同編輯行程、開支、收藏和參考連結；**Clear** 會清除該行程所有成員共用的日期、景點和開支。
+6. 在 **Expenses** 按 Excel 圖示，將目前載入行程的所有已儲存開支下載為 `travel-expenses.xlsx`。日期、分類、備註、付款方式、數額及幣種分欄；不同幣種不會自動換算。要先載入朋友的最新修改，可按行程選單旁的重新整理圖示。匯出於瀏覽器完成，不會上傳開支資料；首次匯出需連線下載 SheetJS 匯出函式庫。若沒有記錄或函式庫載入失敗，頁面會顯示提示。
 
 ### 跨日景點
 
@@ -62,12 +63,12 @@ Supabase 預設寄信服務通常只寄給專案團隊成員，而且每小時�
 
 ### 忘記密碼
 
-在 **Settings** 的電郵欄輸入帳戶電郵，按 **Forgot password?**。如果該電郵有帳戶，系統會寄出重設連結；打開郵件連結後，輸入並確認新密碼，再按 **Update password**。連結過期或無效時，請重新申請。寄信依賴以上 SMTP 設定；重新導向網址必須列在 Supabase 的 **Redirect URLs**。請從已發佈網站申請，讓手機開啟郵件時可以回到同一網站；本機預覽的連結只適合在該電腦測試。不要分享重設連結或密碼。
+按右上角 **Sign in → Forgot password?**，在視窗中輸入帳戶電郵並按 **Send reset link**。如果該電郵有帳戶，系統會寄出重設連結；打開郵件連結後，在 Settings 輸入並確認新密碼，再按 **Update password**。連結過期或無效時，請重新申請。寄信依賴以上 SMTP 設定；重新導向網址必須列在 Supabase 的 **Redirect URLs**。請從已發佈網站申請，讓手機開啟郵件時可以回到同一網站；本機預覽的連結只適合在該電腦測試。不要分享重設連結或密碼。
 
 ## 開發及維護
 
 本機預覽：在專案資料夾執行 `python -m http.server 8000`，瀏覽 `http://localhost:8000`。地圖服務需已部署的 Function、Supabase 登入和網絡連線。OpenRouteService 金鑰只存放於 Supabase 的 `ORS_API_KEY` secret；如曾公開該金鑰，請先撤銷並重新產生。代理限制每個帳戶每小時 100 次，以及整個網站每日 1,000 次請求；這不保證完全防止濫用。
 
-Node.js 22.20 或以上可執行 `node --test tests\account.test.cjs tests\spot-schedule.test.cjs tests\itinerary-map.test.cjs tests\map-proxy.test.cjs`。`tests\shared-trips.sql` 在交易內建立臨時測試資料並回滾，用於檢查成員權限、邀請和版本衝突。測試不應取代正式部署後的驗證。
+Node.js 22.20 或以上可執行 `node --test tests\account.test.cjs tests\expense-export.test.cjs tests\spot-schedule.test.cjs tests\itinerary-map.test.cjs tests\map-proxy.test.cjs`。`tests\shared-trips.sql` 在交易內建立臨時測試資料並回滾，用於檢查成員權限、邀請和版本衝突。測試不應取代正式部署後的驗證。
 
 地圖使用 OpenStreetMap 公共圖磚服務，須遵守其[使用政策](https://operations.osmfoundation.org/policies/tiles/)，服務沒有可用性保證。

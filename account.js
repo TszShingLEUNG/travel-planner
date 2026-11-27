@@ -12,24 +12,28 @@
     let tabStorage;
     let authStorageKey;
     let expiryKey;
+    let loginModal;
+    let showLogin;
     const sessionLifetime = 4 * 60 * 60 * 1000;
     const urlError = new URLSearchParams(location.hash.slice(1)).has('error') ||
         new URLSearchParams(location.search).has('error');
     let invalidLink = urlError;
     const get = id => document.getElementById(id);
-    const status = message => { get('accountStatus').textContent = message; };
+    const status = message => {
+        get('accountStatus').textContent = message;
+        get('loginStatus').textContent = message;
+    };
 
     function paintAccount() {
-        get('accountSignedOut').classList.toggle('d-none', signedIn);
+        get('accountCard').classList.toggle('d-none', !signedIn);
         get('accountSignedIn').classList.toggle('d-none', !signedIn || recoveryActive);
         get('accountRecovery').classList.toggle('d-none', !signedIn || !recoveryActive);
-        get('overviewLoginBtn').classList.toggle('d-none', signedIn || get('overview').classList.contains('d-none'));
+        get('overviewLoginBtn').classList.toggle('d-none', signedIn);
         get('accountEmailLabel').textContent = session ? session.user.email : '';
         if (recoveryActive) {
             window.switchTab('date-selection');
             status('Enter and confirm your new password.');
         } else if (invalidLink) {
-            window.switchTab('date-selection');
             status('This account link is invalid or expired. For signup, open Create account and resend confirmation. For password recovery, request a new reset link.');
         } else if (sessionExpired) {
             status('Your four-hour session expired. Sign in again.');
@@ -176,7 +180,7 @@
     async function invokeMap(body) {
         if (!client) throw new Error('The account service could not load. Check your connection.');
         checkExpiration();
-        if (!signedIn) throw new Error('Sign in under Settings to use address search and routes.');
+        if (!signedIn) throw new Error('Sign in to use address search and routes.');
         const { data, error } = await client.functions.invoke('map-proxy', { body });
         if (error) {
             let message = error.message;
@@ -203,6 +207,8 @@
             get('resendSignupBtn').disabled = value;
             get('signOutBtn').disabled = value;
             get('forgotPasswordBtn').disabled = value;
+            get('sendResetBtn').disabled = value;
+            get('backToSignInBtn').disabled = value;
             get('updatePasswordBtn').disabled = value;
             get('cancelRecoveryBtn').disabled = value;
         };
@@ -213,14 +219,43 @@
         }
         uiReady = true;
         document.addEventListener('visibilitychange', checkExpiration);
+
+        const signupStatus = message => { get('signupStatus').textContent = message; };
+        const signupModal = new bootstrap.Modal(get('signupModal'));
+        loginModal = new bootstrap.Modal(get('loginModal'));
+        let pendingSignup = false;
+        let resetActive = false;
+        function resetMode(active) {
+            resetActive = active;
+            get('loginModalTitle').textContent = active ? 'Forgot password' : 'Sign in';
+            get('accountPasswordWrap').classList.toggle('d-none', active);
+            get('accountPassword').disabled = active;
+            get('loginActions').classList.toggle('d-none', active);
+            get('forgotPasswordBtn').classList.toggle('d-none', active);
+            get('resetActions').classList.toggle('d-none', !active);
+        }
+        showLogin = () => {
+            if (signedIn) return;
+            resetMode(false);
+            loginModal.show();
+        };
+        get('loginModal').addEventListener('shown.bs.modal', () => get('accountEmail').focus());
+        get('loginModal').addEventListener('hide.bs.modal', event => {
+            if (accountBusy) event.preventDefault();
+        });
+        get('loginModal').addEventListener('hidden.bs.modal', () => {
+            get('accountPassword').value = '';
+            if (pendingSignup) {
+                pendingSignup = false;
+                signupModal.show();
+            }
+        });
         paintAccount();
+        if (invalidLink && !signedIn) showLogin();
         if (pendingAuthChange) {
             pendingAuthChange = false;
             setTimeout(() => window.dispatchEvent(new Event('travel-auth-change')), 0);
         }
-
-        const signupStatus = message => { get('signupStatus').textContent = message; };
-        const signupModal = new bootstrap.Modal(get('signupModal'));
         get('signupModal').addEventListener('hide.bs.modal', event => {
             if (accountBusy) event.preventDefault();
         });
@@ -232,7 +267,8 @@
         get('signUpBtn').addEventListener('click', () => {
             get('signupEmail').value = get('accountEmail').value.trim();
             signupStatus('');
-            signupModal.show();
+            pendingSignup = true;
+            loginModal.hide();
         });
 
         function signupRedirect() {
@@ -256,17 +292,24 @@
             }
             busy(true);
             status('Signing in...');
+            let success = false;
             try {
                 resetExpiredStorage();
-                const { error } = await client.auth.signInWithPassword({ email, password });
+                const { data, error } = await client.auth.signInWithPassword({ email, password });
                 if (error) throw error;
+                if (!data.session) throw new Error('No login session was returned. Please try again.');
+                success = true;
             } catch (error) {
                 status(error.message);
             } finally {
                 busy(false);
             }
+            if (success) loginModal.hide();
         }
-        get('signInBtn').addEventListener('click', signIn);
+        get('loginForm').addEventListener('submit', event => {
+            event.preventDefault();
+            return resetActive ? requestPasswordReset() : signIn();
+        });
         get('signupForm').addEventListener('submit', async event => {
             event.preventDefault();
             if (expiring) {
@@ -326,7 +369,16 @@
                 busy(false);
             }
         });
-        get('forgotPasswordBtn').addEventListener('click', async () => {
+        get('forgotPasswordBtn').addEventListener('click', () => {
+            resetMode(true);
+            status('Enter your email address to request a reset link.');
+            get('accountEmail').focus();
+        });
+        get('backToSignInBtn').addEventListener('click', () => {
+            resetMode(false);
+            status('Sign in to use cloud trips and the map service.');
+        });
+        async function requestPasswordReset() {
             const email = get('accountEmail').value.trim();
             if (!email || !get('accountEmail').checkValidity()) {
                 status('Enter a valid email address first.');
@@ -351,7 +403,7 @@
             } finally {
                 busy(false);
             }
-        });
+        }
         get('updatePasswordBtn').addEventListener('click', async () => {
             const password = get('newPassword').value;
             if (!recoveryActive || !signedIn) {
@@ -395,6 +447,13 @@
 
     window.TravelAccount = {
         invokeMap,
+        openSignIn: () => {
+            if (!showLogin) {
+                alert('Account service or browser session storage could not load. Check your connection and browser settings, then reload.');
+                return;
+            }
+            showLogin();
+        },
         isSignedIn: () => {
             if (tabStorage) checkExpiration();
             return signedIn;
