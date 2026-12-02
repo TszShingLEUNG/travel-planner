@@ -318,6 +318,9 @@
                         </div>
                     </div>
                     <div class="col-12 col-md-4 d-flex gap-2 justify-content-md-end">
+                        <button id="openAiPlannerBtn" type="button" class="btn btn-outline-secondary icon-btn" aria-label="AI suggestions" title="AI suggestions">
+                            <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+                        </button>
                         <button id="screenshotImportBtn" type="button" class="btn btn-outline-secondary icon-btn" aria-label="Import screenshot" title="Import screenshot">
                             <i class="fa-solid fa-image" aria-hidden="true"></i>
                         </button>
@@ -457,10 +460,11 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 shadow-card">
                 <div class="modal-header border-0">
-                    <h5 class="modal-title fw-bold text-deepGray">Add New Record</h5>
+                    <h5 id="expenseModalTitle" class="modal-title fw-bold text-deepGray">Add New Record</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
+                    <fieldset id="expenseFields">
                     <div class="row g-3">
                         <div class="col-12">
                             <label class="form-label small text-muted">Date</label>
@@ -476,6 +480,31 @@
                                 <option value="JPY">JPY</option>
                                 <option value="USD">USD</option>
                                 <option value="CNY">CNY</option>
+                                <option value="HKD">HKD</option>
+                                <option value="TWD">TWD</option>
+                                <option value="EUR">EUR</option>
+                                <option value="GBP">GBP</option>
+                                <option value="KRW">KRW</option>
+                                <option value="AUD">AUD</option>
+                                <option value="CAD">CAD</option>
+                                <option value="CHF">CHF</option>
+                                <option value="SGD">SGD</option>
+                                <option value="THB">THB</option>
+                                <option value="MYR">MYR</option>
+                                <option value="IDR">IDR</option>
+                                <option value="PHP">PHP</option>
+                                <option value="VND">VND</option>
+                                <option value="INR">INR</option>
+                                <option value="NZD">NZD</option>
+                                <option value="MOP">MOP</option>
+                                <option value="AED">AED</option>
+                                <option value="MXN">MXN</option>
+                                <option value="BRL">BRL</option>
+                                <option value="SEK">SEK</option>
+                                <option value="NOK">NOK</option>
+                                <option value="DKK">DKK</option>
+                                <option value="TRY">TRY</option>
+                                <option value="ZAR">ZAR</option>
                             </select>
                         </div>
                         <div class="col-6">
@@ -502,10 +531,43 @@
                             <input type="text" id="expNote" placeholder="Details..." class="form-control">
                         </div>
                     </div>
+                    </fieldset>
                 </div>
                 <div class="modal-footer border-0">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
                     <button id="saveExpenseBtn" type="button" class="btn gold-gradient text-white">Save Record</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="aiPlannerModal" class="modal fade" tabindex="-1" aria-labelledby="aiPlannerTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+            <div class="modal-content border-0 shadow-card">
+                <div class="modal-header border-0">
+                    <h5 id="aiPlannerTitle" class="modal-title fw-bold">AI suggestions</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">Enter only a public city name. The city and travel style are sent to the AI service; do not enter booking links or private details.</p>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label for="aiCity" class="form-label">Destination city</label>
+                            <input id="aiCity" class="form-control" maxlength="80" autocomplete="off">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="aiMode" class="form-label">Travel style</label>
+                            <select id="aiMode" class="form-select">
+                                <option value="highlights">First-time highlights</option>
+                                <option value="culture">Local culture</option>
+                                <option value="relax">Nature and relaxation</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="button" id="aiGenerate" class="btn gold-gradient mt-3">Suggest attractions</button>
+                    <p class="small text-muted mt-2">AI suggestions may be incorrect. Check each place and location before adding it. Ratings are retrieved separately from Google Maps.</p>
+                    <p id="aiStatus" class="small" role="status" aria-live="polite"></p>
+                    <div id="aiResults"></div>
                 </div>
             </div>
         </div>
@@ -550,6 +612,8 @@
                         <div class="form-text">Check the text, then create candidates. Unrelated text may appear; select and verify only the places you want.</div>
                     </div>
                     <button id="screenshotCandidatesBtn" type="button" class="btn btn-outline-secondary mt-2">Create candidates</button>
+                    <button id="screenshotAiBtn" type="button" class="btn btn-outline-secondary mt-2">Analyze with on-device AI</button>
+                    <div class="form-text">On-device AI requires a compatible browser and may download a large model. It is not available on all phones.</div>
                     <div id="screenshotCandidates" class="mt-3"></div>
                     </fieldset>
                 </div>
@@ -739,13 +803,14 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3"></script>
     <script src="map-config.js"></script>
-    <script src="i18n.js?v=20261127-5"></script>
-    <script src="account.js?v=20261127-2"></script>
+    <script src="i18n.js?v=20261202-1"></script>
+    <script src="account.js?v=20261202-1"></script>
     <script src="trip-store.js?v=20261127-3"></script>
     <script src="spot-schedule.js"></script>
     <script src="expense-export.js"></script>
     <script src="itinerary-map.js?v=20261127-4"></script>
-    <script src="screenshot-import.js?v=20261127-1"></script>
+    <script src="screenshot-import.js?v=20261202-1"></script>
+    <script src="ai-planner.js?v=20261202-1"></script>
 
     <!-- Scripts -->
     <script>
@@ -1343,17 +1408,61 @@
             const listBody = document.getElementById('expenseListBody');
             const exportBtn = document.getElementById('exportExpensesBtn');
             const exportStatus = document.getElementById('expenseExportStatus');
+            const modalElement = document.getElementById('expenseModal');
+            const fields = document.getElementById('expenseFields');
+            const title = document.getElementById('expenseModalTitle');
+            const currencySelect = document.getElementById('expCurrency');
+            let editId = null;
+            let editTripId = null;
+            let originalRecord = null;
+            let saving = false;
             
             // Init Modal
-            const expenseModal = new bootstrap.Modal(document.getElementById('expenseModal'));
+            const expenseModal = new bootstrap.Modal(modalElement);
+            modalElement.addEventListener('hide.bs.modal', event => { if (saving) event.preventDefault(); });
 
             renderExpenses();
 
             openModalBtn.addEventListener('click', () => {
-                // Set default date to today
+                editId = null;
+                editTripId = TripStore.getTripId();
+                originalRecord = null;
+                TravelI18n.setText(title, 'Add New Record');
                 document.getElementById('expDate').valueAsDate = new Date();
+                document.getElementById('expAmount').value = '';
+                document.getElementById('expNote').value = '';
                 expenseModal.show();
             });
+
+            window.editExpense = function(id) {
+                const expenses = JSON.parse(TripStore.getItem('tripExpenses')) || [];
+                const record = expenses.find(expense => expense.id === id);
+                if (!record) {
+                    alert(t('This expense no longer exists. Refresh the trip and try again.'));
+                    return;
+                }
+                editId = id;
+                editTripId = TripStore.getTripId();
+                originalRecord = JSON.stringify(record);
+                TravelI18n.setText(title, 'Edit Record');
+                document.getElementById('expDate').value = record.date;
+                document.getElementById('expAmount').value = record.amount;
+                for (const [select, value] of [
+                    [currencySelect, record.currency],
+                    [document.getElementById('expMethod'), record.method],
+                    [document.getElementById('expCategory'), record.category]
+                ]) {
+                    if (![...select.options].some(option => option.value === value)) {
+                        const option = document.createElement('option');
+                        option.value = value;
+                        option.textContent = value;
+                        select.appendChild(option);
+                    }
+                    select.value = value;
+                }
+                document.getElementById('expNote').value = record.note || '';
+                expenseModal.show();
+            };
 
             exportBtn.addEventListener('click', async () => {
                 if (!TripStore.hasTrip()) {
@@ -1380,6 +1489,7 @@
             });
 
             saveBtn.addEventListener('click', async function() {
+                if (saving) return;
                 const date = document.getElementById('expDate').value;
                 const amount = document.getElementById('expAmount').value;
                 const currency = document.getElementById('expCurrency').value;
@@ -1392,16 +1502,35 @@
                     return;
                 }
 
+                if (!editTripId || editTripId !== TripStore.getTripId()) {
+                    alert(t('The trip changed. Reopen the expense and try again.'));
+                    return;
+                }
                 const expenses = JSON.parse(TripStore.getItem('tripExpenses')) || [];
-                const record = { date, amount, currency, method, category, note, id: newRecordId() };
-                expenses.push(record);
-                if (!await saveTripData({ tripExpenses: JSON.stringify(expenses) })) return;
-                renderExpenses();
-                
-                // Clear inputs and close
-                document.getElementById('expAmount').value = '';
-                document.getElementById('expNote').value = '';
-                expenseModal.hide();
+                const values = { date, amount, currency, method, category, note };
+                if (editId !== null) {
+                    const index = expenses.findIndex(expense => expense.id === editId);
+                    if (index < 0 || JSON.stringify(expenses[index]) !== originalRecord) {
+                        alert(t('This expense changed or was deleted. Refresh the trip and try again.'));
+                        return;
+                    }
+                    expenses[index] = { ...expenses[index], ...values };
+                } else {
+                    expenses.push({ ...values, id: newRecordId() });
+                }
+                saving = true;
+                saveBtn.disabled = true;
+                fields.disabled = true;
+                try {
+                    if (!await saveTripData({ tripExpenses: JSON.stringify(expenses) })) return;
+                    renderExpenses();
+                    saving = false;
+                    expenseModal.hide();
+                } finally {
+                    saving = false;
+                    saveBtn.disabled = false;
+                    fields.disabled = false;
+                }
             });
 
             window.deleteExpense = async function(id) {
@@ -1432,7 +1561,9 @@
                         <td class="p-3"><span class="expense-label">${escapeHtml(t('Method'))}</span>${escapeHtml(t(exp.method))}</td>
                         <td class="p-3 fw-bold text-warmGold"><span class="expense-label">${escapeHtml(t('Amount'))}</span>${escapeHtml(exp.amount)} ${escapeHtml(exp.currency)}</td>
                         <td class="p-3">
-                            <span class="expense-label">${escapeHtml(t('Action'))}</span><button onclick="deleteExpense(${Number(exp.id)})" class="btn btn-sm btn-outline-danger border-0" aria-label="${escapeHtml(t('Delete expense'))}" title="${escapeHtml(t('Delete expense'))}">
+                            <span class="expense-label">${escapeHtml(t('Action'))}</span><button onclick="editExpense(${Number(exp.id)})" class="btn btn-sm btn-outline-secondary border-0" aria-label="${escapeHtml(t('Edit expense'))}" title="${escapeHtml(t('Edit expense'))}">
+                                <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                            </button><button onclick="deleteExpense(${Number(exp.id)})" class="btn btn-sm btn-outline-danger border-0" aria-label="${escapeHtml(t('Delete expense'))}" title="${escapeHtml(t('Delete expense'))}">
                                 <i class="fa-solid fa-trash"></i>
                             </button>
                         </td>

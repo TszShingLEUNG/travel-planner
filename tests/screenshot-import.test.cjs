@@ -56,6 +56,31 @@ test('requires each selected item to be explicitly confirmed and assigned a day'
     assert.throws(() => api.buildChanges([item({ endDate: '2027-01-04' })], '2027-01-01', 3, null, () => 1), /within the trip/);
 });
 
+test('validates on-device AI output before creating candidates', () => {
+    const place = {
+        name: 'Tower', address: 'Example Street', date: '2027-01-01', endDate: '',
+        startTime: '09:30', endTime: '10:30', overnight: false
+    };
+    assert.deepEqual(clean(api.parseAiCandidates(JSON.stringify({ places: [place] }))), [place]);
+    for (const invalid of [
+        { places: [] },
+        { places: [{ ...place, date: '2027-02-31' }] },
+        { places: [{ ...place, endDate: '2027-13-01' }] },
+        { places: [{ ...place, startTime: '25:00' }] },
+        { places: [{ ...place, endTime: '09:60' }] },
+        { places: [{ ...place, name: '' }] },
+        { places: [{ ...place, name: 'x'.repeat(201) }] },
+        { places: [{ ...place, overnight: 'yes' }] },
+        { places: Array.from({ length: 101 }, () => place) },
+        { places: [null] }
+    ]) {
+        assert.throws(() => api.parseAiCandidates(JSON.stringify(invalid)), /invalid results/);
+    }
+    assert.throws(() => api.parseAiCandidates('{"places":'));
+    const suspicious = '<img src=x onerror=alert(1)>';
+    assert.equal(api.parseAiCandidates(JSON.stringify({ places: [{ ...place, name: suspicious }] }))[0].name, suspicious);
+});
+
 test('builds one snapshot preserving existing items, overnight dates, and zero coordinates', () => {
     const previous = '{"0":[{"id":10,"name":"Existing"}]}';
     const changes = api.buildChanges([

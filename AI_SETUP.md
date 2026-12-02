@@ -1,6 +1,6 @@
 # AI 行程規劃：設定準備
 
-> **開發中，尚未可以使用。** AI 服務及配額尚未部署，AI 規劃介面、酒店連結匯入、Google 資料顯示及 AI 行程儲存均未完成。請暫時不要部署 `ai-planner`，也不要執行新的配額 SQL。本文件是準備指南，不代表 AI 功能已上線。獨立的截圖辨識及確認功能並不使用 AI 模型或讀取酒店連結。
+> AI 景點和餐廳建議及 Google 評分查詢已接入；服務端配額及 `ai-planner` 已部署，仍需由獲授權的帳戶登入測試第三方服務。截圖文字可選擇以相容瀏覽器的裝置內 AI 分析；此功能未在所有手機或語言支援，地點和建議時間均需逐項核對後儲存。
 
 ## 保護金鑰
 
@@ -19,7 +19,7 @@
 3. 到 **APIs & Services → Credentials** 建立只供伺服器使用的 API key，並在 **API restrictions** 限制為 Places API (New)。不要把它放在 GitHub 或瀏覽器程式碼。
 4. 檢查 [Google Maps Platform 定價](https://developers.google.com/maps/billing-and-pricing/pricing)和用量限制；搜尋、評分和評論可能產生不同 SKU 的費用。預算提醒通常不是硬性停止收費。即使網站將請求限制為每天 30 次，也不會限制同一 Google Cloud 專案的其他用途或保證免費。
 
-## 3. 待功能完成後設定 Supabase Secrets
+## 3. 設定 Supabase Secrets
 
 在 [Supabase Dashboard](https://supabase.com/dashboard) 選擇正確專案，進入 **Edge Functions → Secrets**（介面名稱可能改變），自行新增：
 
@@ -35,9 +35,16 @@
 
 設計中的配額為整站每日 AI 20 次、Google Places 30 次，按香港時間午夜重設；失敗的上游請求也可能消耗配額。它們獨立於現有地圖配額。
 
-新 SQL 會改動正式資料庫，需要先完成測試、確認遷移順序與備份，並保持 Supabase CLI 的遷移記錄一致；不要在 SQL Editor 重複執行已部署的遷移。待整體功能完成並驗證後，再依實際部署情況提供執行及驗證步驟。
+此專案的 `202611270001_planner_quota.sql` 遷移已透過 CLI 部署並記錄，不要在 SQL Editor 重複執行。變更資料庫前應先備份，並保持遷移記錄一致。
 
 Google 評分和評論須按 [Google Places 政策](https://developers.google.com/maps/documentation/places/web-service/policies)即時顯示所需的來源與作者資訊，不可直接保存為行程資料。酒店預訂連結、私人日期及 Google 評論不應傳給 AI；建議結果需要使用者核實。
+
+## 5. 使用及檢查
+
+1. 用 `AI_ALLOWED_EMAIL` 設定的已確認帳戶登入。行程頁按 AI 圖示，輸入**城市名稱**，選擇模式並按「建議景點」。城市與模式會送至 OpenRouter；不要在城市欄輸入姓名、預訂連結、酒店、私人行程或日期。
+2. 每個建議可個別查詢 Google 評分與評論，或要求附近餐廳建議。Google 結果只是搜尋結果，可能不是相同地點；請核對名稱及地址，並按 Google Maps 連結查看更多資料。Google 資料僅暫時顯示，不會存入行程或送至 AI。
+3. 按「加入行程」後，系統只帶入 AI 提供的名稱。請選日期、手動輸入地址、用獨立地圖搜尋位置並確認後再儲存。沒有定位的景點不會顯示路線。
+4. 若顯示沒有權限，請檢查 Supabase Secret `AI_ALLOWED_EMAIL` 是否為登入帳戶的完整電郵，並確認電郵已驗證。若服務失敗，檢查 Edge Function logs、OpenRouter 餘額／模型可用性，以及 Google Places API (New) 是否啟用及計費；不要分享金鑰或私人日誌。
 
 ## Agoda 分享行程
 

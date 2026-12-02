@@ -180,11 +180,11 @@
         });
     }
 
-    async function invokeMap(body) {
+    async function invokeService(name, body, signInMessage) {
         if (!client) throw new Error('The account service could not load. Check your connection.');
         checkExpiration();
-        if (!signedIn) throw new Error('Sign in to use address search and routes.');
-        const { data, error } = await client.functions.invoke('map-proxy', { body });
+        if (!signedIn) throw new Error(signInMessage);
+        const { data, error } = await client.functions.invoke(name, { body });
         if (error) {
             let message = error.message;
             if (error.context instanceof Response) {
@@ -199,6 +199,9 @@
         }
         return data;
     }
+
+    const invokeMap = body => invokeService('map-proxy', body, 'Sign in to use address search and routes.');
+    const invokePlanner = body => invokeService('ai-planner', body, 'Sign in to use the AI planner.');
 
     document.addEventListener('DOMContentLoaded', function () {
         let accountBusy = false;
@@ -450,6 +453,7 @@
 
     window.TravelAccount = {
         invokeMap,
+        invokePlanner,
         openSignIn: () => {
             if (!showLogin) {
                 alert('Account service or browser session storage could not load. Check your connection and browser settings, then reload.');
